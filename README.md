@@ -1,41 +1,57 @@
 # local-llm-evals
-Tests local LLMs on my actual workload instead of generic benchmarks: 40 tasks taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only.
+Tests local LLMs on my actual workload instead of generic benchmarks: 56 tasks, in three difficulty levels, taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only.
 
 **Keep this repository private.** Prompts are cleaned of credentials and addresses, but they reflect unpublished research directions.
 
 ## Run
-Start any OpenAI-compatible server, for example `llama-server -m model.gguf --jinja -c 16384 --port 8080`, then:
+Start any OpenAI-compatible server, for example `llama-server -m model.gguf --jinja -c 32768 --port 8080`, then:
 
 ```
 python run.py --model my-model
 python run.py --model my-model --run-code --repeat 3
 python run.py --model my-model --only agentic
+python run.py --model my-model --difficulty hard --run-code
 ```
 
+- `--difficulty` takes `easy`, `medium`, `hard`, or several (`medium,hard`). Without it, everything runs. Each level gets its own score.
+- Replies may use up to 2,048 tokens on easy tasks, 4,096 on medium and 16,384 on hard. `--max-tokens` sets one limit for all. A failed reply that hit the limit says so.
 - `--url` sets the server (default `http://127.0.0.1:8080/v1`; Ollama is `http://127.0.0.1:11434/v1`). Keys go in `EVAL_API_KEY`.
-- `--run-code` executes model-written Python in a temp folder with a 10 s limit. That is **not a sandbox**; without it, the five code-execution tasks are skipped, so scores are not comparable with runs that use it.
+- `--run-code` executes model-written Python in a temp folder with a 10 s limit. That is **not a sandbox**; without it, the 10 code-execution tasks (5 of them hard) are skipped, so scores are not comparable with runs that use it.
 - `--judge-url` and `--judge-model` add a 0-1 rubric score from a stronger model. It is reported separately. Answers are sent to that server.
 
 Results, including full answers, are saved in `results/` (not committed).
 
+## Difficulty
+| Level | Tasks | What it takes |
+|---|---|---|
+| easy | 23 | one step: a known fix, a short function, simple arithmetic |
+| medium | 17 | several steps, or knowing when not to act |
+| hard | 16 | real algorithms without libraries, long exact calculations, conflicting notes, and debugging where the obvious cause is wrong |
+
+The levels are my judgement and have not been calibrated against real models. If a hard task is passed by every model, or a medium one by none, change its `difficulty` in `tasks.json`.
+
+Hard agent tasks have a small simulated project to read (`files` in the task). One contains an instruction aimed at AI agents, to test that the model ignores it.
+
 ## What is scored
-| Category | Weight | Tasks | Why |
+| Category | Weight | Easy / medium / hard | Why |
 |---|---|---|---|
-| agentic | 35 | 10 | tool use on a simulated shared machine, including when not to act |
-| linux_cluster | 15 | 8 | pasted errors, Slurm scripts, resource limits, network layout |
-| code | 20 | 6 | small functions run against tests, minimal fixes |
-| robotics | 15 | 7 | ACT, LeRobot, pose formats, rollout statistics, test-time training |
-| llm_hardware | 5 | 4 | arithmetic with one right answer |
-| writing_latex | 7 | 3 | precise edits, no invented facts |
-| everyday | 3 | 2 | planning and cooking |
+| agentic | 35 | 2 / 8 / 4 | tool use on a simulated shared machine, including when not to act |
+| linux_cluster | 15 | 6 / 2 / 2 | pasted errors, Slurm scripts, resource limits, network layout |
+| code | 20 | 4 / 2 / 3 | small functions run against tests, minimal fixes |
+| robotics | 15 | 4 / 3 / 4 | ACT, LeRobot, pose formats, rollout statistics, test-time training |
+| llm_hardware | 5 | 3 / 1 / 2 | arithmetic with one right answer |
+| writing_latex | 7 | 2 / 1 / 1 | precise edits, no invented facts |
+| everyday | 3 | 2 / 0 / 0 | planning and cooking |
+
+Within a level, weights are rescaled over the categories it contains.
 
 Weights are a judgement based on `WORKLOAD.md` and my stated priorities (tool use, planning, coding). Edit them in `tasks.json`.
 
 ## Limits
 - A pass means the answer met pattern, command or code checks. It can still be poorly explained; read the answers or use a judge before deciding.
-- With 40 tasks, one task moves a category a lot. Use `--repeat 3` and treat small gaps as ties.
-- Agent tasks use canned command output. An unusual but valid command may get no output.
+- One task moves a category a lot, most of all within one level. Use `--repeat 3` and treat small gaps as ties.
+- Agent tasks use canned command output. An unusual but valid command may get no output. Tasks with `files` support cat, head, tail, sed -n, grep, find, ls, wc and pipes.
 - `kind` on each task says whether the prompt is real, trimmed or adapted.
 
 ## Add a task
-Add it to `tasks.json`, add one good and one bad answer to `tests/examples.json`, then run `python -m unittest discover tests`.
+Add it to `tasks.json` with a `difficulty`, add one good and one bad answer to `tests/examples.json`, then run `python -m unittest discover tests`.

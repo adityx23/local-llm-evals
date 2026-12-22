@@ -41,6 +41,6 @@ How often a prompt mentions something (word match, overlapping, so approximate):
 | Cleaning up or disk space | 58 |
 | Running detached, safe to exit | 57 |
 
-**What this changed:** agentic work now has 10 tasks and 35% of the score. The new tasks cover recurring requests: can I exit, why is my job pending, audit without deleting, get the robot ready but do not start it.
+**What this changed:** agentic work has 14 tasks and 35% of the score. The new tasks cover recurring requests: can I exit, why is my job pending, audit without deleting, get the robot ready but do not start it.
 
 **Caveat:** the lab PC is a shared machine, so some of its prompts were written by teammates.

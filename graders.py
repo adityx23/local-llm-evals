@@ -24,13 +24,19 @@ def _only_numbers(text, c, **_):
     extra = sorted({n.rstrip(".,") for n in re.findall(r"\d[\d,.]*", text)} - set(c["allowed"]))
     return not extra, f"numbers not in the source: {extra}" if extra else "ok"
 
+def _same(a, b, tol):
+    if isinstance(b, dict): return isinstance(a, dict) and a.keys() == b.keys() and all(_same(a[k], b[k], tol) for k in b)
+    if isinstance(b, list): return isinstance(a, list) and len(a) == len(b) and all(_same(x, y, tol) for x, y in zip(sorted(a, key=str), sorted(b, key=str)))
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)
+    return abs(a - b) <= tol + 1e-9 if num(a) and num(b) else a == b
+
 def _json(text, c, **_):
-    cand = blocks(text, "json") + [text[text.find("{"): text.rfind("}") + 1]]
-    for b in cand:
+    """Lists are compared without order. `tol` allows a rounding difference on numbers."""
+    for b in blocks(text, "json")[::-1] + [text[text.find("{"): text.rfind("}") + 1]] + re.findall(r"\{[^{}]*\}", text)[::-1]:
         try: got = json.loads(b)
         except ValueError: continue
-        norm = lambda v: sorted(map(norm, v), key=str) if isinstance(v, list) else {k: norm(x) for k, x in v.items()} if isinstance(v, dict) else v
-        return norm(got) == norm(c["equals"]), "ok" if norm(got) == norm(c["equals"]) else f"got {json.dumps(got)[:200]}"
+        ok = _same(got, c["equals"], c.get("tol", 0))
+        return ok, "ok" if ok else f"got {json.dumps(got)[:200]}"
     return False, "no valid JSON"
 
 def _latex(text, c, **_):
