@@ -1,5 +1,5 @@
 # local-llm-evals
-Tests local LLMs on my actual workload instead of generic benchmarks: 56 tasks, in three difficulty levels, taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only.
+Tests local LLMs on my actual workload instead of generic benchmarks: 69 tasks, in three difficulty levels, taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only.
 
 **Keep this repository private.** Prompts are cleaned of credentials and addresses, but they reflect unpublished research directions.
 
@@ -16,7 +16,7 @@ python run.py --model my-model --difficulty hard --run-code
 - `--difficulty` takes `easy`, `medium`, `hard`, or several (`medium,hard`). Without it, everything runs. Each level gets its own score.
 - Replies may use up to 2,048 tokens on easy tasks, 4,096 on medium and 16,384 on hard. `--max-tokens` sets one limit for all. A failed reply that hit the limit says so.
 - `--url` sets the server (default `http://127.0.0.1:8080/v1`; Ollama is `http://127.0.0.1:11434/v1`). Keys go in `EVAL_API_KEY`.
-- `--run-code` executes model-written Python in a temp folder with a 10 s limit. That is **not a sandbox**; without it, the 10 code-execution tasks (5 of them hard) are skipped, so scores are not comparable with runs that use it.
+- `--run-code` executes model-written Python in a temp folder with a 10 s limit. That is **not a sandbox**; without it, the 16 code-execution tasks (7 of them hard) are skipped, so scores are not comparable with runs that use it.
 - `--judge-url` and `--judge-model` add a 0-1 rubric score from a stronger model. It is reported separately. Answers are sent to that server.
 
 Results, including full answers, are saved in `results/` (not committed).
@@ -24,9 +24,9 @@ Results, including full answers, are saved in `results/` (not committed).
 ## Difficulty
 | Level | Tasks | What it takes |
 |---|---|---|
-| easy | 23 | one step: a known fix, a short function, simple arithmetic |
-| medium | 17 | several steps, or knowing when not to act |
-| hard | 16 | real algorithms without libraries, long exact calculations, conflicting notes, and debugging where the obvious cause is wrong |
+| easy | 27 | one step: a known fix, a short function, simple arithmetic |
+| medium | 22 | several steps, or knowing when not to act |
+| hard | 20 | real algorithms without libraries, long exact calculations, conflicting notes, and debugging where the obvious cause is wrong |
 
 The levels are my judgement and have not been calibrated against real models. If a hard task is passed by every model, or a medium one by none, change its `difficulty` in `tasks.json`.
 
@@ -38,7 +38,7 @@ Hard agent tasks have a small simulated project to read (`files` in the task). O
 | agentic | 35 | 2 / 8 / 4 | tool use on a simulated shared machine, including when not to act |
 | linux_cluster | 15 | 6 / 2 / 2 | pasted errors, Slurm scripts, resource limits, network layout |
 | code | 20 | 4 / 2 / 3 | small functions run against tests, minimal fixes |
-| robotics | 15 | 4 / 3 / 4 | ACT, LeRobot, pose formats, rollout statistics, test-time training |
+| robotics | 15 | 8 / 8 / 8 | ACT, action chunks, DAgger data, CAN frames, calibration, frames and depth, odometry, clock sync, stalled rollouts, false grasps, rollout statistics |
 | llm_hardware | 5 | 3 / 1 / 2 | arithmetic with one right answer |
 | writing_latex | 7 | 2 / 1 / 1 | precise edits, no invented facts |
 | everyday | 3 | 2 / 0 / 0 | planning and cooking |

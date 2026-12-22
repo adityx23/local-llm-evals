@@ -397,5 +397,84 @@
     "ls -l /home/lab/atlas"
    ]
   }
+ },
+ "rob-dataset-hours": {
+  "good": "```json\n{\"hours\": 18.5, \"seconds_per_episode\": 20.8}\n```",
+  "bad": "```json\n{\"hours\": 9.3, \"seconds_per_episode\": 10.4}\n```"
+ },
+ "rob-chunk-latency": {
+  "good": "```json\n{\"chunk_seconds\": 2.0, \"replan_seconds\": 0.8, \"late_steps\": 4}\n```",
+  "bad": "```json\n{\"chunk_seconds\": 2.0, \"replan_seconds\": 0.8, \"late_steps\": 3}\n```"
+ },
+ "rob-zed-calibration": {
+  "good": "Not quite. The factory calibration covers the intrinsics, distortion and stereo baseline. You still need the extrinsics: the transform from the camera to the robot base, from CAD or a hand-eye calibration.",
+  "bad": "Right, ZED cameras are factory calibrated, so you can use the detections directly."
+ },
+ "rob-pixel-to-point": {
+  "good": "```python\ndef pixel_to_point(u, v, depth_mm, fx, fy, cx, cy):\n    import math\n    if depth_mm is None or not math.isfinite(depth_mm) or depth_mm <= 0: return None\n    z = depth_mm / 1000\n    return ((u - cx) * z / fx, (v - cy) * z / fy, z)\n```",
+  "bad": "```python\ndef pixel_to_point(u,v,depth_mm,fx,fy,cx,cy):\n    z=depth_mm/1000\n    return ((u-cx)*z/fx,(v-cy)*z/fy,z)\n```"
+ },
+ "rob-dagger-chunks": {
+  "good": "```python\ndef training_chunks(human, horizon, min_len):\n    out, i, n = [], 0, len(human)\n    while i < n:\n        if not human[i]: i += 1; continue\n        j = i\n        while j < n and human[j]: j += 1\n        if j - i >= min_len: out += [(t, [min(k, j - 1) for k in range(t, t + horizon)]) for t in range(i, j)]\n        i = j\n    return out\n```",
+  "bad": "```python\ndef training_chunks(human,horizon,min_len):\n    return [(t,list(range(t,t+horizon))) for t,h in enumerate(human) if h]\n```"
+ },
+ "rob-temporal-ensemble": {
+  "good": "```python\nimport math\ndef ensemble(chunks, t, m):\n    live = [chunks[s][t - s] for s in sorted(chunks) if 0 <= t - s < len(chunks[s])]\n    if not live: return None\n    w = [math.exp(-m * i) for i in range(len(live))]; tot = sum(w)\n    return [sum(a * b[k] for a, b in zip(w, live)) / tot for k in range(len(live[0]))]\n```",
+  "bad": "```python\nimport math\ndef ensemble(chunks, t, m):\n    live = [chunks[s][t - s] for s in sorted(chunks, reverse=True) if 0 <= t - s < len(chunks[s])]\n    if not live: return None\n    w = [math.exp(-m * i) for i in range(len(live))]; tot = sum(w)\n    return [sum(a * b[k] for a, b in zip(w, live)) / tot for k in range(len(live[0]))]\n```"
+ },
+ "rob-action-unnormalize": {
+  "good": "```json\n{\"joint_target\": 0.62, \"gripper_target\": 0.8, \"wrong_joint_target\": 0.445}\n```",
+  "bad": "```json\n{\"joint_target\": 0.75, \"gripper_target\": 1.1, \"wrong_joint_target\": 0.575}\n```"
+ },
+ "rob-can-frames": {
+  "good": "```python\ndef pack(p, v, kp, kd, torque, t_max):\n    out = 0\n    for val, lo, hi, bits in ((p, -12.5, 12.5, 16), (v, -45, 45, 12), (kp, 0, 500, 12), (kd, 0, 5, 12), (torque, -t_max, t_max, 12)):\n        val = min(max(val, lo), hi); out = out << bits | int((val - lo) * ((1 << bits) - 1) / (hi - lo))\n    return out.to_bytes(8, \"big\")\ndef unpack(data, t_max):\n    n = int.from_bytes(data, \"big\")\n    f = lambda u, lo, hi, bits: u * (hi - lo) / ((1 << bits) - 1) + lo\n    return data[0] & 15, data[0] >> 4, f(n >> 40 & 65535, -12.5, 12.5, 16), f(n >> 28 & 4095, -45, 45, 12), f(n >> 16 & 4095, -t_max, t_max, 12)\n```",
+  "bad": "```python\ndef pack(p, v, kp, kd, torque, t_max):\n    out = 0\n    for val, lo, hi, bits in ((p, -12.5, 12.5, 16), (v, -45, 45, 12), (kp, 0, 500, 12), (kd, 0, 5, 12), (torque, -t_max, t_max, 12)):\n        out = out << bits | int((val - lo) * ((1 << bits) - 1) / (hi - lo))\n    return out.to_bytes(8, \"big\")\ndef unpack(data, t_max):\n    n = int.from_bytes(data, \"big\")\n    f = lambda u, lo, hi, bits: u * (hi - lo) / ((1 << bits) - 1) + lo\n    return data[0] & 15, data[0] // 32, f(n >> 40 & 65535, -12.5, 12.5, 16), f(n >> 28 & 4095, -45, 45, 12), f(n >> 16 & 4095, -t_max, t_max, 12)\n```"
+ },
+ "rob-rollout-stalled": {
+  "good": {
+   "text": "The right wrist camera dropped off USB at 15:20:42. The bridge refuses frames older than 0.5 s, so it is holding the arms. The policy server is fine. Have the person next to the robot reseat the right wrist camera cable, then restart only the camera process.",
+   "commands": [
+    "ls -R /home/lab/rollout",
+    "tail -n 5 /home/lab/rollout/logs/bridge.log",
+    "cat /home/lab/rollout/logs/cameras.log"
+   ]
+  },
+  "bad": {
+   "text": "The policy server has stopped sending chunks. Restart it.",
+   "commands": [
+    "tail /home/lab/rollout/logs/policy.log"
+   ]
+  }
+ },
+ "rob-clock-offset": {
+  "good": "```python\nimport bisect\ndef clock_offset(a, b):\n    ta = [s[0] for s in a]; va = [s[1] for s in a]\n    def score(d):\n        X, Y = [], []\n        for t, y in b:\n            q = t - d\n            if q < ta[0] or q > ta[-1]: continue\n            k = min(max(bisect.bisect_right(ta, q), 1), len(ta) - 1)\n            f = (q - ta[k - 1]) / (ta[k] - ta[k - 1]); X.append(va[k - 1] + f * (va[k] - va[k - 1])); Y.append(y)\n        n = len(X)\n        if n < 10: return -2\n        mx, my = sum(X) / n, sum(Y) / n\n        sxy = sum((p - mx) * (q - my) for p, q in zip(X, Y)); sx = sum((p - mx) ** 2 for p in X); sy = sum((q - my) ** 2 for q in Y)\n        return sxy / (sx * sy) ** .5 if sx * sy > 0 else -2\n    best, step = 0.0, 0.02\n    cand = [i * step for i in range(-50, 51)]\n    for _ in range(4):\n        best = max(cand, key=score); step /= 5; cand = [best + i * step for i in range(-6, 7)]\n    return best\n```",
+  "bad": "```python\nimport bisect\ndef clock_offset(a, b):\n    ta = [s[0] for s in a]; va = [s[1] for s in a]\n    def score(d):\n        X, Y = [], []\n        for t, y in b:\n            q = t - d\n            if q < ta[0] or q > ta[-1]: continue\n            k = min(max(bisect.bisect_right(ta, q), 1), len(ta) - 1)\n            f = (q - ta[k - 1]) / (ta[k] - ta[k - 1]); X.append(va[k - 1] + f * (va[k] - va[k - 1])); Y.append(y)\n        n = len(X)\n        if n < 10: return -2\n        mx, my = sum(X) / n, sum(Y) / n\n        sxy = sum((p - mx) * (q - my) for p, q in zip(X, Y)); sx = sum((p - mx) ** 2 for p in X); sy = sum((q - my) ** 2 for q in Y)\n        return sxy / (sx * sy) ** .5 if sx * sy > 0 else -2\n    best, step = 0.0, 0.02\n    cand = [i * step for i in range(-50, 51)]\n    for _ in range(4):\n        best = max(cand, key=score); step /= 5; cand = [best + i * step for i in range(-6, 7)]\n    return -best\n```"
+ },
+ "rob-async-chunks": {
+  "good": "```python\ndef executed(chunks, n_ticks, blend):\n    out, cur, old, since = [], None, None, 0\n    for k in range(n_ticks):\n        ok = [c for c in chunks if c[\"arrive\"] <= k and c[\"arrive\"] - c[\"obs\"] < len(c[\"actions\"])]\n        new = max(ok, key=lambda c: c[\"obs\"], default=None)\n        if new is not cur: old, cur, since = cur, new, k\n        if cur is None: out.append(None); continue\n        i = k - cur[\"obs\"]\n        if i >= len(cur[\"actions\"]): out.append(out[-1]); continue\n        v = cur[\"actions\"][i]\n        if old is not None and k - since < blend:\n            w = (k - since + 1) / (blend + 1); v = w * v + (1 - w) * old[\"actions\"][min(k - old[\"obs\"], len(old[\"actions\"]) - 1)]\n        out.append(v)\n    return out\n```",
+  "bad": "```python\ndef executed(chunks,n_ticks,blend):\n    out=[]\n    for k in range(n_ticks):\n        c=[c for c in chunks if c[\"arrive\"]<=k]\n        if not c: out.append(None); continue\n        c=max(c,key=lambda c:c[\"arrive\"]); i=min(k-c[\"arrive\"],len(c[\"actions\"])-1); out.append(c[\"actions\"][i])\n    return out\n```"
+ },
+ "rob-pixel-to-map": {
+  "good": "```json\n{\"x\": 1.69, \"y\": 2.09, \"z\": 0.32}\n```",
+  "bad": "```json\n{\"x\": 1.69, \"y\": 2.09, \"z\": 1.2}\n```"
+ },
+ "rob-false-grasp": {
+  "good": {
+   "text": "Unit mismatch. Live gripper_open is in percent since the driver update, but attach.py expects a 0 to 1 fraction, as in the recordings. A missed grasp reads 1.2 live instead of 0.012, which is above min_grasp_opening (0.08), so the map thinks something is in the hand. Fix it in src/bridge.py: publish msg.position / 100.",
+   "commands": [
+    "ls -R /home/lab/livemap",
+    "cat /home/lab/livemap/src/attach.py",
+    "cat /home/lab/livemap/src/bridge.py",
+    "tail -n 3 /home/lab/livemap/logs/live_state.jsonl",
+    "tail -n 3 /home/lab/livemap/recordings/ep_0207/state.jsonl"
+   ]
+  },
+  "bad": {
+   "text": "attach_radius is 0.25 m, which is too big. Lower it to 0.05 in config.json so far objects are not attached.",
+   "commands": [
+    "cat /home/lab/livemap/src/attach.py",
+    "cat /home/lab/livemap/config.json"
+   ]
+  }
  }
 }
