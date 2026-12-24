@@ -17,6 +17,10 @@ class Graders(unittest.TestCase):
         for t in D["tasks"]: self.assertIn(t["category"], D["weights"]); self.assertTrue(t["rubric"] and t["source"] and t["kind"]); self.assertIn(t["difficulty"], run.LEVELS)
     def test_code_needs_opt_in(self):
         t = next(t for t in D["tasks"] if t["id"] == "code-ate"); self.assertIsNone(graders.grade(t, X["code-ate"]["good"])[0])
+    def test_code_may_print_any_symbol(self):
+        """Used to crash the grader on Windows when Python ran in UTF-8 mode."""
+        code = "```python\nx = 1\nprint('a\u00b7b \u2192 \u2713')\nimport sys; sys.stdout.buffer.write(bytes([0xb7, 0xff]))\n```"
+        self.assertTrue(graders._python(code, {"test": "assert x == 1"}, run_code=True)[0])
     def test_thinking_is_ignored(self):
         t = next(t for t in D["tasks"] if t["id"] == "hw-sales-tax"); self.assertFalse(graders.grade(t, "<think>1524.20</think> no idea")[0])
 

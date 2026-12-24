@@ -56,7 +56,7 @@ def _python(text, c, run_code=False, **_):
         p = os.path.join(d, "t.py")
         with open(p, "w", encoding="utf8") as f: f.write(code + "\n\n" + c["test"] + "\nprint('EVAL_OK')\n")
         env = {k: v for k, v in os.environ.items() if k in ("SYSTEMROOT", "PATH", "TEMP", "TMP")}
-        try: r = subprocess.run([sys.executable, "-I", p], cwd=d, env=env, capture_output=True, text=True, timeout=10)
+        try: r = subprocess.run([sys.executable, "-I", "-X", "utf8", p], cwd=d, env=env, capture_output=True, text=True, encoding="utf8", errors="replace", timeout=10)
         except subprocess.TimeoutExpired: return False, "timeout"
     ok = r.returncode == 0 and "EVAL_OK" in r.stdout
     return ok, "ok" if ok else (r.stderr.strip().splitlines() or ["failed"])[-1][:200]
