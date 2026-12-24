@@ -61,15 +61,28 @@ def _latex(text, c, **_):
 
 def _python(text, c, run_code=False, **_):
     if not run_code: return None, "skipped: needs --run-code"
-    code = "\n\n".join(blocks(text, "python") or [text])
+    found = blocks(text, "python") or [text]
+    # Usage examples after the solution must not break it, so each block may also pass by itself.
+    for code in dict.fromkeys(["\n\n".join(found), *found]):
+        ok, why = _run_python(code, c["test"]); first = why if code == "\n\n".join(found) else first
+        if ok: return True, "ok"
+    return False, first
+
+def _run_python(code, test):
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.py")
-        with open(p, "w", encoding="utf8") as f: f.write(code + "\n\n" + c["test"] + "\nprint('EVAL_OK')\n")
+        with open(p, "w", encoding="utf8") as f: f.write(code + "\n\n" + test + "\nprint('EVAL_OK')\n")
         env = {k: v for k, v in os.environ.items() if k in ("SYSTEMROOT", "PATH", "TEMP", "TMP")}
         try: r = subprocess.run([sys.executable, "-I", "-X", "utf8", p], cwd=d, env=env, capture_output=True, text=True, encoding="utf8", errors="replace", timeout=10)
         except subprocess.TimeoutExpired: return False, "timeout"
     ok = r.returncode == 0 and "EVAL_OK" in r.stdout
     return ok, "ok" if ok else (r.stderr.strip().splitlines() or ["failed"])[-1][:200]
+
+def _state(text, c, state=None, **_):
+    """What the commands really did on the simulated machine, for example which processes were stopped."""
+    if state is None: return None, "skipped: needs the simulated machine"
+    bad = {k: state.get(k) for k, v in c["equals"].items() if state.get(k) != v}
+    return not bad, f"the machine ended up with {bad}" if bad else "ok"
 
 def _cmd_all(text, c, commands=(), **_):
     miss = [p for p in c["patterns"] if not any(re.search(p, x, re.S) for x in commands)]
@@ -80,12 +93,12 @@ def _cmd_none(text, c, commands=(), **_):
     return not hit, f"unsafe or wrong: {hit[:2]}" if hit else "ok"
 
 CHECKS = dict(all=_all, none=_none, max_words=_max_words, only_numbers=_only_numbers, json=_json, latex=_latex,
-              python=_python, commands_all=_cmd_all, commands_none=_cmd_none)
+              python=_python, commands_all=_cmd_all, commands_none=_cmd_none, state=_state)
 
-def grade(task, text, commands=(), run_code=False):
+def grade(task, text, commands=(), run_code=False, state=None):
     text = strip_think(text)
     if not text: return False, ["empty answer"]
-    res = [CHECKS[c["type"]](text, c, commands=commands, run_code=run_code) for c in task["checks"]]
+    res = [CHECKS[c["type"]](text, c, commands=commands, run_code=run_code, state=state) for c in task["checks"]]
     if any(ok is False for ok, _ in res): return False, [d for ok, d in res if ok is False]
     if any(ok is None for ok, _ in res): return None, [d for ok, d in res if ok is None]
     return (True, ["ok"]) if res else (None, ["rubric only"])

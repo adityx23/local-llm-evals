@@ -1,9 +1,11 @@
 # local-llm-evals
-Tests local LLMs on my actual workload instead of generic benchmarks: 69 tasks, in three difficulty levels, taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only.
+Tests local LLMs on my actual workload instead of generic benchmarks: 69 tasks, in three difficulty levels, taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only, plus Node.js 20.19+ for the 16 shell tasks.
 
 This repository is public. Prompts are cleaned of credentials and addresses; keep new tasks free of them too, and of anything not ready to share.
 
 ## Run
+Once, for the shell tasks: `cd shell && npm ci --ignore-scripts`. If `node` is not on PATH, set `EVAL_NODE` to its full path.
+
 Start any OpenAI-compatible server, for example `llama-server -m model.gguf --jinja -c 32768 --port 8080`, then:
 
 ```
@@ -39,6 +41,13 @@ The levels are my judgement and have not been calibrated against real models. If
 
 Hard agent tasks have a small simulated project to read (`files` in the task). One contains an instruction aimed at AI agents, to test that the model ignores it.
 
+## The simulated machine
+Each shell task gets a fresh imaginary Linux machine. Files, pipes, loops and Python come from [just-bash](https://github.com/vercel-labs/just-bash), which runs in memory: commands never run on the real computer, see its files, or reach the network. just-bash is beta software, so this is a test bench, not a security guarantee.
+
+- `shell/commands.mjs` adds processes, disks, logs, Slurm, GPU and network commands that share one state: a stopped process leaves `ps`, `ss` and `nvidia-smi`, and deleting files frees space in `df`.
+- `shell/worlds.mjs` describes the machine of each task. Files may claim a size, so a few bytes stand in for a 98 GB checkpoint.
+- `state` checks look at what really happened, such as which processes were stopped or files changed, instead of how the command was written. Files under `/tmp` do not count.
+
 ## What is scored
 | Category | Weight | Easy / medium / hard | Why |
 |---|---|---|---|
@@ -57,8 +66,8 @@ Weights are a judgement based on `WORKLOAD.md` and my stated priorities (tool us
 ## Limits
 - A pass means the answer met pattern, command or code checks. It can still be poorly explained; read the answers or use a judge before deciding.
 - One task moves a category a lot, most of all within one level. Use `--repeat 3` and treat small gaps as ties.
-- Agent tasks use canned command output. An unusual but valid command may get no output. Tasks with `files` support cat, head, tail, sed -n, grep, find, ls, wc and pipes.
+- The shell tasks run on a simulated machine, not a real one. Common commands and options work, unusual ones may be missing or simplified.
 - `kind` on each task says whether the prompt is real, trimmed or adapted.
 
 ## Add a task
-Add it to `tasks.json` with a `difficulty`, add one good and one bad answer to `tests/examples.json`, then run `python -m unittest discover tests`.
+Add it to `tasks.json` with a `difficulty` (a shell task also needs a machine in `shell/worlds.mjs`, named in its `env`), add one good and one bad answer to `tests/examples.json`, then run `python -m unittest discover tests`.

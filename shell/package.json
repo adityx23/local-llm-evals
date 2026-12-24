@@ -1,0 +1,8 @@
+{
+ "name": "eval-shell",
+ "private": true,
+ "type": "module",
+ "description": "Simulated Linux machine for the shell tasks",
+ "engines": {"node": ">=20.19"},
+ "dependencies": {"just-bash": "3.6.5"}
+}

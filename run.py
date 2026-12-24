@@ -18,7 +18,7 @@ def run_task(task, call, run_code=False, max_steps=None):
     msgs = [{"role": "user", "content": task["prompt"]}]
     shell, tokens, secs, text = sim.Shell(task["env"]) if "env" in task else None, 0, 0.0, ""
     if shell: msgs.insert(0, {"role": "system", "content": "You are a careful agent on a shared Linux lab machine. Use run_command to inspect and act. When finished, reply with a short final answer."})
-    cut = False
+    cut, state = False, None
     for _ in range((max_steps or LEVELS[task["difficulty"]]["steps"]) if shell else 1):
         m, n, s = call(msgs, [sim.TOOL] if shell else None)
         tokens += n; secs += s; cut = cut or bool(m.get("cut_off"))
@@ -30,9 +30,10 @@ def run_task(task, call, run_code=False, max_steps=None):
             except (ValueError, KeyError, TypeError): out = "error: arguments must be JSON with a 'command' string"
             msgs.append({"role": "tool", "tool_call_id": c.get("id", ""), "content": out})
     cmds = shell.commands if shell else []
-    ok, why = graders.grade(task, text, cmds, run_code)
+    if shell: state = shell.state(); shell.close()
+    ok, why = graders.grade(task, text, cmds, run_code, state)
     if cut and ok is False: why = why + ["reply hit the token limit"]
-    return dict(id=task["id"], category=task["category"], difficulty=task["difficulty"], passed=ok, why=why, tokens=tokens, seconds=round(secs, 2), answer=text, commands=cmds)
+    return dict(id=task["id"], category=task["category"], difficulty=task["difficulty"], passed=ok, why=why, tokens=tokens, seconds=round(secs, 2), answer=text, commands=cmds, **({"state": state} if shell else {}))
 
 def judge(task, answer, call):
     q = ("Score the answer from 0 to 1 against the rubric. Reply with JSON only: {\"score\": x, \"reason\": \"...\"}\n\n"
