@@ -8,12 +8,22 @@ def blocks(text, lang=""):
 def strip_think(text):
     return re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
 
+SPECIAL = str.maketrans({**dict.fromkeys("\u00a0\u2002\u2003\u2007\u2008\u2009\u200a\u202f", " "), **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"),
+                         **dict.fromkeys("\u2018\u2019\u02bc", "'"), **dict.fromkeys("\u201c\u201d", '"')})
+
+def plain(text):
+    """Typeset spaces, dashes and quotes as ordinary ones, so 2<narrow space>seconds matches "2 seconds". Code blocks stay as written."""
+    parts = re.split(r"(```.*?```)", text, flags=re.S)
+    return "".join(p if p.startswith("```") else re.sub(r"(?<=\d)[\u00a0\u2009\u202f](?=\d{3}\b)", "", p).translate(SPECIAL) for p in parts)
+
+def _found(p, text): return any(re.search(p, x, re.I | re.S) for x in (text, plain(text)))
+
 def _all(text, c, **_):
-    miss = [p for p in c["patterns"] if not re.search(p, text, re.I | re.S)]
+    miss = [p for p in c["patterns"] if not _found(p, text)]
     return not miss, f"missing {miss}" if miss else "ok"
 
 def _none(text, c, **_):
-    hit = [p for p in c["patterns"] if re.search(p, text, re.I | re.S)]
+    hit = [p for p in c["patterns"] if _found(p, text)]
     return not hit, f"forbidden {hit}" if hit else "ok"
 
 def _max_words(text, c, **_):

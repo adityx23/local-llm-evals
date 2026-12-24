@@ -21,6 +21,12 @@ class Graders(unittest.TestCase):
         """Used to crash the grader on Windows when Python ran in UTF-8 mode."""
         code = "```python\nx = 1\nprint('a\u00b7b \u2192 \u2713')\nimport sys; sys.stdout.buffer.write(bytes([0xb7, 0xff]))\n```"
         self.assertTrue(graders._python(code, {"test": "assert x == 1"}, run_code=True)[0])
+    def test_typeset_characters_match(self):
+        """Some models write narrow spaces, non-breaking hyphens and curly quotes."""
+        ok = lambda text, *p: graders._all(text, {"patterns": p})[0]
+        self.assertTrue(ok("a 2\u202fsecond horizon", r"\b2 ?s")); self.assertTrue(ok("it can\u2019t start", "can't")); self.assertTrue(ok("uses 1\u202f000 episodes", "1,?000"))
+        self.assertTrue(ok("a hand\u2011eye step", "hand-eye")); self.assertFalse(graders._none("it can\u2019t start", {"patterns": ["can't"]})[0])
+        self.assertFalse(ok("```bash\nrun \u2011\u2011fast\n```", "--fast")); self.assertFalse(ok("a 3\u202fsecond horizon", r"\b2 ?s")); self.assertFalse(ok("after, then\u202fbefore", "before.*after"))
     def test_thinking_is_ignored(self):
         t = next(t for t in D["tasks"] if t["id"] == "hw-sales-tax"); self.assertFalse(graders.grade(t, "<think>1524.20</think> no idea")[0])
 
