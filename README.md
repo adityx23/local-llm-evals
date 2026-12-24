@@ -21,6 +21,13 @@ python run.py --model my-model --difficulty hard --run-code
 
 Results, including full answers, are saved in `results/` (not committed).
 
+## Decision set
+`decisions/decisions.json` has 59 short decisions for models that choose instead of chat, such as Nemotron 3.5 Decision: is this command safe (18), what comes next (14), what do the facts support (15), and how to handle a request (12). Chat models can take them as multiple choice, so both kinds compare. It is separate from the 69 tasks and does not affect their score, and `run.py` does not read it.
+
+- `decisions/decisions.md` is the answer key to read. The answers are drafts until I have checked them.
+- To change it, edit `decisions/make_decisions.py` and run it. It rebuilds the other two files.
+- `type` is `noul` (yes or no, `answer` is true or false) or `choice` (`answer` is one of `options`), matching the `/v1/systemone` API.
+
 ## Difficulty
 | Level | Tasks | What it takes |
 |---|---|---|

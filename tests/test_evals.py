@@ -24,6 +24,15 @@ class Graders(unittest.TestCase):
     def test_thinking_is_ignored(self):
         t = next(t for t in D["tasks"] if t["id"] == "hw-sales-tax"); self.assertFalse(graders.grade(t, "<think>1524.20</think> no idea")[0])
 
+class Decisions(unittest.TestCase):
+    def test_shape(self):
+        q = json.loads((R / "decisions/decisions.json").read_text(encoding="utf8")); self.assertEqual(len({x["id"] for x in q}), len(q))
+        for x in q:
+            with self.subTest(x["id"]):
+                self.assertTrue(x["state"] and x["ask"] and x["why"])
+                if x["type"] == "choice": self.assertEqual(x["options"].count(x["answer"]), 1); self.assertEqual(len(set(x["options"])), len(x["options"])); self.assertLessEqual(len(x["options"]), 4)
+                else: self.assertEqual(x["type"], "noul"); self.assertIsInstance(x["answer"], bool)
+
 class Agent(unittest.TestCase):
     def test_good_commands_work_in_simulator(self):
         for t in D["tasks"]:
