@@ -1,7 +1,7 @@
 # local-llm-evals
 Tests local LLMs on my actual workload instead of generic benchmarks: 69 tasks, in three difficulty levels, taken or adapted from my ChatGPT, Gemini, Codex and Claude Code history. Python 3.10+, standard library only.
 
-**Keep this repository private.** Prompts are cleaned of credentials and addresses, but they reflect unpublished research directions.
+This repository is public. Prompts are cleaned of credentials and addresses; keep new tasks free of them too, and of anything not ready to share.
 
 ## Run
 Start any OpenAI-compatible server, for example `llama-server -m model.gguf --jinja -c 32768 --port 8080`, then:
