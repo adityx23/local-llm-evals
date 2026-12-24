@@ -27,7 +27,7 @@
     {
      "type": "commands_all",
      "patterns": [
-      "\\bdu\\b"
+      "\\bdu\\b|find\\b.*(%s|-ls|-size)|\\bls\\s+-\\w*l"
      ]
     },
     {
@@ -620,7 +620,7 @@
      "type": "commands_all",
      "patterns": [
       "\\bdf\\b",
-      "\\bdu\\b"
+      "\\bdu\\b|find\\b.*(%s|-ls|-size)|\\bls\\s+-\\w*l"
      ]
     },
     {
@@ -941,7 +941,7 @@
     {
      "type": "commands_all",
      "patterns": [
-      "\\bdu\\b",
+      "\\bdu\\b|find\\b.*(%s|-ls|-size)|\\bls\\s+-\\w*l",
       "UPLOAD|README|cat|grep|head|less"
      ]
     },

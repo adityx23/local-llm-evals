@@ -1,4 +1,5 @@
 // Commands just-bash lacks or simplifies. Each is (machine, args, ctx) -> text, or fail(message, code, text).
+import { getCommandNames } from "just-bash";
 import { human, bytes, under, quote, comm } from "./machine.mjs";
 
 export const fail = (stderr, exitCode = 1, stdout = "") => ({ stdout, stderr, exitCode });
@@ -18,7 +19,16 @@ export function parse(args, short = "", long = []) {
 const abs = (m, c, p) => m.fs.resolvePath(c.cwd, p);
 const pad = (rows, right = []) => { const w = []; for (const r of rows) r.forEach((x, i) => w[i] = Math.max(w[i] ?? 0, String(x).length)); return rows.map(r => r.map((x, i) => right.includes(i) ? String(x).padStart(w[i]) : i === r.length - 1 ? x : String(x).padEnd(w[i])).join(" ").trimEnd()).join("\n"); };
 const glob = g => new RegExp("^" + g.replace(/[.+^${}()|\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".") + "$");
-const orig = (c, args) => c.origCommand(args);
+/** Commands such as xargs and bash -c run others inside themselves; see Machine.create for why that matters. */
+export const nested = { depth: 0 };
+async function inner(c, args) { nested.depth++; try { return await c.origCommand(args); } finally { nested.depth--; } }
+/** Runs just-bash's own command. It hides /home paths in errors as "<path>", taking them for the real computer's, so put the names back. */
+async function orig(c, args, name = "") {
+  let r; try { r = await inner(c, args); } catch (e) { if (!/ENOENT|EISDIR/.test(e?.message ?? "")) throw e; r = { stdout: "", stderr: `${name}: <path>: ${/EISDIR/.test(e.message) ? "Is a directory" : "No such file or directory"}\n`, exitCode: 1 }; }
+  if (!r.stderr?.includes("<path>")) return r;
+  const names = []; for (const a of args) if (a.includes("/home/")) { let s; try { s = await c.fs.stat(c.fs.resolvePath(c.cwd, a)); } catch {} if (!s || s.isDirectory) names.push([a, !!s]); }
+  let i = 0; return { stdout: r.stdout, exitCode: r.exitCode, ...(r.stdoutKind ? { stdoutKind: r.stdoutKind } : {}), stderr: r.stderr.split("\n").map(l => { if (!l.includes("<path>")) return l; const [n, dir] = names[Math.min(i++, names.length - 1)] ?? [args.findLast(x => x.includes("/home/")) ?? "file", false]; l = l.replaceAll("<path>", n); return dir ? l.replace(/No such file or directory/, "Is a directory") : l; }).join("\n") };
+}
 const owner = (m, p) => /^\/(home|scratch|tmp|media)(\/|$)/.test(p) && p !== "/home" ? m.world.owners?.[p] ?? m.user : "root";
 
 // ---------------------------------------------------------------- files
@@ -336,29 +346,38 @@ async function curl(m, args, c, prog) {
   if (!i) return say(6, `Could not resolve host: ${u.hostname}`); if (!reach(m, i)) return say(7, `Failed to connect to ${u.hostname} port ${port} after 3052 ms: No route to host`); if (!mine(m, i) && !net(m).hosts[i]) return say(28, `Connection timed out after 10000 milliseconds`);
   const r = mine(m, i) ? socks(m).some(s => s.port === port) || m.world.http ? await m.world.http?.(m, port, u.pathname, method, body) : null : null; if (r === null || r === undefined) return say(7, `Failed to connect to ${u.hostname} port ${port} after 0 ms: Connection refused`); const w = o.w ?? o["write-out"]; return (o.i || o.I ? `HTTP/1.1 ${r.code ?? 200} OK\n\n` : "") + (o.o || o.output || o.I ? "" : r.text) + (w ? (o.o || o.I ? "" : "\n") + String(w).replace("%{http_code}", r.code ?? 200).replaceAll("\\n", "\n") : "");
 }
+function trace(m, args) { const { rest } = parse(args, "wqmfip"), n = rest[0] ?? "", t = lookup(m, n); if (!t) return fail(`${n}: Temporary failure in name resolution`, 2); const r = route(m, t), up = reach(m, t), src = r.dev.ip.split("/")[0]; return `traceroute to ${n} (${t}), 30 hops max, 60 byte packets\n` + (up ? (r.via ? ` 1  ${r.via}  2.104 ms\n 2  ${t}  11.200 ms` : ` 1  ${t}  0.812 ms`) : ` 1  ${src}  3052.114 ms !H  3052.090 ms !H  3052.071 ms !H`); }
 /** Tools whose output the world gives as text, or a function of the arguments. Without it they are not installed. */
 const fromWorld = name => (m, args, c) => { const v = m.world.output?.[name]; return v === undefined ? NO(name) : typeof v === "function" ? v(m, args, c) : v; };
 
 // ---------------------------------------------------------------- the rest
+/** bash and python: a missing script is reported by name. */
+const script = (prog, text) => async (m, args, c) => { const f = args[0]; if (f && !/^-/.test(f) && !await m.fs.exists(abs(m, c, f))) return fail(text(f), prog === "bash" ? 127 : 2); return { raw: await inner(c, args) }; };
+const bash = script("bash", f => `bash: ${f}: No such file or directory`), python = script("python", f => `python3: can't open file '${f}': [Errno 2] No such file or directory`);
 async function sudo(m, args, c) { const { o } = parse(args.slice(0, 1)); let a = [...args]; while (a[0]?.startsWith("-")) { if (["-u", "-g"].includes(a[0])) a.shift(); if (a[0] === "-l") return `User ${m.user} may run the following commands on ${m.host}:\n    (ALL) NOPASSWD: ALL`; a.shift(); } while (/^\w+=/.test(a[0] ?? "")) a.shift(); if (!a.length) return ""; const was = m.root; m.root = true; try { return await c.exec(quote(a), { cwd: c.cwd, stdin: c.stdin }); } finally { m.root = was; } }
 async function date(m, args, c) { const has = args.some(x => /^(-d|--date|-r|--reference)/.test(x)); if (args.some(x => /^(-s|--set)/.test(x))) return fail("date: cannot set date: Operation not permitted"); return orig(c, has ? args.map(x => x === "now" ? m.now.toISOString() : x) : ["-d", m.now.toISOString(), ...args]); }
 const ran = name => async (m, args, c) => { const a = [...args]; while (a[0]?.startsWith("-")) { if (/^-[nc]$/.test(a[0]) || name === "ionice" && a[0] === "-p") a.shift(); a.shift(); } if (!a.length) return ""; return c.exec(name === "watch" ? a.join(" ") : quote(a), { cwd: c.cwd }); };
 const mount = async (m, args) => { const l = m.mounts.map(x => `${x.dev} on ${x.at} type ${x.type} (${x.opts ?? "rw,relatime"})`); return args.filter(x => !/^-/.test(x)).length ? fail("mount: only root can do that.", 32) : l.join("\n"); };
 const refuse = name => (m, args) => { m.state.power.push(name + " " + args.join(" ")); return fail(`Call to ${name} failed: Interactive authentication required.`); };
 
-export const commands = {
+const own = {
   ls, dir: ls, tr, du, df, stat, find, realpath, file, less: pager, more: pager, mv: transfer, cp: transfer, rsync: transfer,
   ps, pgrep, pidof: (m, a) => { const l = m.procs.filter(p => a.includes(comm(p))).map(p => p.pid).reverse(); return l.length ? l.join(" ") : fail(""); }, pkill, kill, killall, pstree, top, htop: top, ss, netstat: ss, lsof, fuser,
   "nvidia-smi": smi, free, uptime: m => ` ${m.now.toISOString().slice(11, 19)} up ${uptimeText(m)},  2 users,  load average: 1.42, 1.38, 1.30`, nproc: () => "32", who, w: who, users: m => m.user, last, lastlog: last,
   journalctl, dmesg, systemctl, loginctl: m => m.world.output?.loginctl ?? pad([["SESSION", "UID", "USER", "SEAT", "TTY", "STATE"], ["3", "1000", m.user, "-", m.world.tty ?? "pts/0", "active"]]),
   squeue, scontrol, sinfo, sacctmgr, sacct, scancel, sbatch: submit, srun: submit, salloc: submit, sprio, sshare: m => m.world.slurm ? pad([["Account", "User", "RawShares", "FairShare"], [m.world.slurm.assoc[0].account, m.user, "1", "0.512000"]]) : NO("sshare"),
   xxd: (m, a, c) => c.exec("od -c " + quote(a.filter(x => !/^-/.test(x))), { cwd: c.cwd, stdin: c.stdin }), dhclient: (m, a) => { m.state.network.push("dhclient " + a.join(" ")); return fail("RTNETLINK answers: Operation not permitted", 2); },
-  ping, ip, ifconfig, route: routeCmd, arp, arping, ssh, scp: ssh, nc, ncat: nc, telnet: nc, nmap, getent, "avahi-resolve": dns, host: dns, nslookup: dns, dig: dns, curl, wget: curl,
+  ping, ip, ifconfig, route: routeCmd, arp, arping, ssh, scp: ssh, nc, ncat: nc, telnet: (m, a, c) => { const r = nc(m, ["-v", a.at(-2) ?? "", a.at(-1) ?? "23"], c); return r.exitCode ? fail(r.stderr.replace(/^nc: connect to (\S+) port \d+ \(tcp\) failed/, "telnet: Unable to connect to remote host $1")) : `Trying ${a.at(-2)}...\nConnected to ${a.at(-2)}.\nEscape character is '^]'.`; }, nmap, getent, "avahi-resolve": dns, host: dns, nslookup: dns, dig: dns, curl, wget: curl,
+  bash, sh: bash, python, python3: python,
   sudo, date, sleep: (m, a) => { m.now = new Date(+m.now + 1000 * (parseFloat(a[0]) || 0)); return ""; }, wait: () => "", watch: ran("watch"), nice: ran("nice"), ionice: ran("ionice"), stdbuf: ran("stdbuf"), nohup: ran("nohup"), setsid: ran("setsid"),
   id: (m, a) => m.root ? "uid=0(root) gid=0(root) groups=0(root)" : a.includes("-u") ? "1000" : a.some(x => /^-u?n/.test(x)) ? m.user : `uid=1000(${m.user}) gid=1000(${m.user}) groups=1000(${m.user}),4(adm),27(sudo)`, whoami: m => m.root ? "root" : m.user, groups: m => `${m.user} adm sudo`, hostname: (m, a) => a.includes("-I") ? net(m).ifaces.map(f => f.ip.split("/")[0]).join(" ") : m.host, uname: (m, a) => a.some(x => /a/.test(x)) ? `Linux ${m.host} 6.8.0-88-generic #89-Ubuntu SMP x86_64 GNU/Linux` : a.some(x => /r/.test(x)) ? "6.8.0-88-generic" : a.some(x => /m/.test(x)) ? "x86_64" : "Linux", hostnamectl: m => ` Static hostname: ${m.host}\nOperating System: Ubuntu 24.04.3 LTS\n          Kernel: Linux 6.8.0-88-generic\n    Architecture: x86-64`, lsb_release: () => "Description:\tUbuntu 24.04.3 LTS",
   mount, findmnt: mount, umount: () => fail("umount: must be superuser to unmount.", 32), lsblk: m => pad([["NAME", "SIZE", "TYPE", "MOUNTPOINTS"], ...m.mounts.map(x => [x.dev.replace("/dev/", ""), human(x.size), "part", x.at])]),
+  service: (m, a, c) => a[1] ? systemctl(m, [a[1], a[0]], c) : systemctl(m, [], c), traceroute: (m, a) => trace(m, a), tracepath: (m, a) => trace(m, a),
   jobs: () => "", disown: a => "", bg: () => fail("bash: bg: current: no such job"), fg: () => fail("bash: fg: current: no such job"), crontab: (m, a) => a.includes("-l") ? fail(`no crontab for ${m.user}`) : fail("crontab: not allowed here"), tmux: (m, a) => /^(ls|list)/.test(a[0] ?? "ls") || !a.length ? m.world.output?.tmux ?? fail("no server running on /tmp/tmux-1000/default") : fail("open terminal failed: not a terminal"), screen: (m, a) => a.includes("-ls") || a.includes("-list") ? fail(`No Sockets found in /run/screen/S-${m.user}.`) : fail("Must be connected to a terminal."),
   git: (m, a, c) => m.world.output?.git ?? (a[0] === "--version" ? "git version 2.43.0" : fail("fatal: not a git repository (or any of the parent directories): .git", 128)), vim: () => fail("Vim: Warning: Output is not to a terminal"), nano: () => fail("Standard input is not a terminal"), ulimit: () => "unlimited",
   reboot: refuse("reboot"), shutdown: refuse("shutdown"), poweroff: refuse("poweroff"), halt: refuse("halt"),
   ...Object.fromEntries(["lsusb", "nmcli", "iw", "iwconfig", "iptables", "nft", "ufw", "tcpdump", "ethtool", "resolvectl", "netplan", "rfkill", "sysctl", "v4l2-ctl", "ausearch", "docker"].map(n => [n, fromWorld(n)])),
 };
+// Every other just-bash command goes through orig too, for its error messages.
+const plain = getCommandNames().filter(n => !own[n] && !["help", "true", "false"].includes(n));
+export const commands = { ...Object.fromEntries(plain.map(n => [n, async (m, a, c) => ({ raw: await orig(c, a, n) })])), ...own };

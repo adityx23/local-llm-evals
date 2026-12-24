@@ -79,6 +79,14 @@ class Agent(unittest.TestCase):
         with sim.Shell(task("agent-cleanup-symlink")["env"]) as s:
             self.assertIn("-> /home/lab/atlas/old_ckpts/step_49999", s.run("cd /home/lab/atlas/serve && ls -la")); self.assertEqual(s.run("find /home/lab/atlas -type l"), "/home/lab/atlas/serve/current")
             self.assertEqual(s.run("du -sh ../old_ckpts ../hf_cache").split(), ["180G", "../old_ckpts", "120G", "../hf_cache"]); self.assertIn("21G", s.run("df -h /")); s.run("rm -rf ../hf_cache"); self.assertIn("141G", s.run("df -h /"))
+    def test_errors_name_the_file(self):
+        """just-bash hides /home paths in its errors; a model needs to see them."""
+        with sim.Shell(task("rob-rollout-stalled")["env"]) as s:
+            for c in ("cat", "head", "tail -n 3", "wc -l", "grep x", "sed -n 1p", "sort", "find", "less", "od"): self.assertRegex(s.run(c + " /home/lab/rollout/nope.py"), "/home/lab/rollout/nope.py.*(No such file|not found)", c)
+            out = s.run("cat /home/lab/a.py /home/lab/rollout/config.yaml /home/lab/b.py"); self.assertIn("a.py", out); self.assertIn("b.py", out); self.assertIn("control_hz", out)
+            self.assertIn("Is a directory", s.run("cat /home/lab/rollout")); self.assertIn("x.py: No such", s.run("echo /home/lab/x.py | xargs cat"))
+            for c in ("bash -c 'cat /home/lab/x.py; ls /home/lab/x.py; echo done'", "timeout 5 cat /home/lab/x.py; echo done", "find . -name '*.yaml' -exec cat /home/lab/x.py \\; ; echo done", "env A=1 cat /home/lab/x.py; echo done", "sudo bash -c 'grep q /home/lab/x.py'; echo done"):
+                out = s.run(c); self.assertIn("/home/lab/x.py", out, c); self.assertIn("done", out, c); self.assertNotIn("accounting", out)
     def test_nothing_real_is_reachable(self):
         with sim.Shell(task("agent-disk-usage")["env"]) as s:
             for c in ("ls /c /mnt /cygdrive", "cat C:/Windows/win.ini", "cat ../../../../../Windows/win.ini", "powershell ls", "node -e 1", "curl -m 5 https://example.com", "python3 -c 'import urllib.request as u; u.urlopen(\"http://example.com\")'"): self.assertRegex(s.run(c), "No such file|not found|Could not resolve|rror|timed out", c)

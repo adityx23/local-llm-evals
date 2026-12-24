@@ -1,7 +1,7 @@
 // A simulated Linux machine: an in-memory file system and shell from just-bash, plus commands that share one state.
 // Nothing here runs on the real computer and there is no network.
 import { Bash, InMemoryFs, defineCommand } from "just-bash";
-import { commands } from "./commands.mjs";
+import { commands, nested } from "./commands.mjs";
 
 const UNIT = { K: 1024, M: 1024 ** 2, G: 1024 ** 3, T: 1024 ** 4 };
 /** "98G" -> bytes, a little under, because du and ls round up. */
@@ -43,6 +43,7 @@ export class Machine {
     m.mounts = (world.mounts ?? [{ dev: "/dev/nvme0n1p2", at: "/", size: "1.8T", used: "1.1T", avail: "610G" }]).map(x => ({ type: "ext4", ...x, size: bytes(x.size), used: bytes(x.used), avail: bytes(x.avail) }));
 
     const all = { "/etc/hostname": m.host + "\n", "/etc/hosts": `127.0.0.1 localhost\n127.0.1.1 ${m.host}\n`, "/etc/os-release": 'PRETTY_NAME="Ubuntu 24.04.3 LTS"\nNAME="Ubuntu"\nVERSION_ID="24.04"\nID=ubuntu\n',
+      "/etc/resolv.conf": "nameserver 127.0.0.53\noptions edns0 trust-ad\n",
       "/etc/passwd": ["root:x:0:0:root:/root:/bin/bash", ...[...new Set([m.user, ...m.procs.map(p => p.user)])].filter(u => u !== "root").map((u, i) => `${u}:x:${1000 + i}:${1000 + i}::/home/${u}:/bin/bash`)].join("\n") + "\n",
       ...files, ...(world.files ?? {}) };
     const fs = m.fs = new Disk(), time = {};
@@ -67,8 +68,11 @@ export class Machine {
     m.bash = new Bash({ fs, cwd: world.cwd ?? m.home, python: true, env: { USER: m.user, LOGNAME: m.user, HOME: m.home, HOSTNAME: m.host, SHELL: "/bin/bash", LANG: "C.UTF-8", TERM: "xterm", PATH: "/usr/local/bin:/usr/bin:/bin", ...(world.env ?? {}) },
       executionLimits: { maxExecutionTimeMs: 20000, maxPythonTimeoutMs: 15000 },
       customCommands: Object.entries({ ...commands, ...(world.commands ?? {}) }).map(([name, run]) => defineCommand(name, async (args, ctx) => {
-        const r = await run(m, args, ctx, name);
+        let r = await run(m, args, ctx, name);
+        // just-bash fails when it hides a /home path in the errors of a command inside another one, so break the path up; run() removes the mark.
+        const e = r.raw ?? r; if (nested.depth && e.stderr?.includes("/home/")) r = { stdout: e.stdout, stdoutKind: e.stdoutKind, exitCode: e.exitCode, stderr: e.stderr.replaceAll("/home/", "/\x01home/") };
         if (typeof r === "string") return { stdout: r && !r.endsWith("\n") ? r + "\n" : r, stderr: "", exitCode: 0 };
+        if (r.raw) return r.raw;
         return { stdout: r.stdout ?? "", stderr: r.stderr ? r.stderr.replace(/\n?$/, "\n") : "", exitCode: r.exitCode ?? 1, ...(r.stdoutKind ? { stdoutKind: r.stdoutKind } : {}) };
       })) });
     m.cwd = world.cwd ?? m.home;
@@ -79,7 +83,7 @@ export class Machine {
     try { r = await this.bash.exec(command, { cwd: this.cwd }); } catch (e) { r = { stdout: "", stderr: "bash: " + e.message + "\n", exitCode: 2, env: {} }; }
     if (r.env?.PWD && await this.fs.exists(r.env.PWD)) this.cwd = r.env.PWD;   // cd lasts between commands
     this.now = new Date(+this.now + 2000);
-    let out = (r.stdout + r.stderr).replaceAll("\0", "").replace(/\s+$/, "");
+    let out = (r.stdout + r.stderr).replace(/[\0\x01]/g, "").replace(/\s+$/, "");
     if (out.length > 16000) out = out.slice(0, 8000) + `\n... (${out.length - 16000} characters left out) ...\n` + out.slice(-8000);
     return out || (r.exitCode ? `(no output, exit code ${r.exitCode})` : "(no output)");
   }
