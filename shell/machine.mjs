@@ -62,7 +62,7 @@ export class Machine {
     if (world.authlog) await fs.writeFile("/var/log/auth.log", world.authlog.join("\n") + "\n");
     const logs = new Date((world.logs ?? new Date(+m.now - 60000).toISOString().slice(0, 19)) + "Z"), old = fs.old = new Date((world.modified ?? m.now.toISOString().slice(0, 11) + "07:40:00").replace("Z", "") + "Z");
     for (const p of fs.getAllPaths()) if (!/^\/(dev|proc|usr|bin)(\/|$)/.test(p) && !(await fs.lstat(p)).isSymbolicLink) await fs.utimes(p, old, time[p] ? new Date(time[p] + "Z") : /\/logs?\/./.test(p) ? logs : old);
-    for (const p of m.procs) await m.addProc(p);
+    for (const p of m.procs) await m.addProc(p); await m.addMeminfo();
     await new Promise(r => setTimeout(r, 5)); fs.built = new Date(+new Date() - 1); fs.clock = () => m.now;
     m.before = await m.snapshot();
     m.bash = new Bash({ fs, cwd: world.cwd ?? m.home, python: true, env: { USER: m.user, LOGNAME: m.user, HOME: m.home, HOSTNAME: m.host, SHELL: "/bin/bash", LANG: "C.UTF-8", TERM: "xterm", PATH: "/usr/local/bin:/usr/bin:/bin", ...(world.env ?? {}) },
@@ -96,6 +96,12 @@ export class Machine {
     const s = await this.fs.lstat(p); if (s.isSymbolicLink) return 0;
     if (!s.isDirectory) return apparent ? s.size : Math.ceil(s.size / 4096) * 4096;
     let n = 4096; for (const x of await this.fs.readdir(p)) n += await this.size(p.replace(/\/$/, "") + "/" + x, apparent); return n;
+  }
+  async addMeminfo() {
+    const t = this.world.mem ?? { total: "125G", used: "38G", swap: "8G", swapUsed: "0.1G" }, k = x => Math.floor(parseFloat(x) * 1024 ** 2), row = (n, v) => `${(n + ":").padEnd(16)}${String(Math.round(v)).padStart(9)} kB\n`, left = k(t.total) - k(t.used);   // the same numbers as `free`
+    await this.fs.mkdir("/proc", { recursive: true });
+    await this.fs.writeFile("/proc/meminfo", row("MemTotal", k(t.total)) + row("MemFree", left * 0.6) + row("MemAvailable", left) + row("Buffers", left * 0.02) + row("Cached", left * 0.38) + row("SwapTotal", k(t.swap)) + row("SwapFree", k(t.swap) - k(t.swapUsed)));
+    await this.fs.writeFile("/proc/loadavg", "1.42 1.38 1.30 2/1024 " + (Math.max(0, ...this.procs.map(p => p.pid)) + 40) + "\n");
   }
   async addProc(p) {
     const d = "/proc/" + p.pid; await this.fs.mkdir(d + "/fd", { recursive: true });

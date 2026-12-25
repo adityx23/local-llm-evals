@@ -1,12 +1,13 @@
 """Automatic checks. Every check returns (passed, detail)."""
-import json, os, re, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile, textwrap
 
 def blocks(text, lang=""):
-    found = re.findall(r"```([\w+-]*)[^\n]*\n(.*?)```", text, re.S)
-    return [b for l, b in found if not lang or l.lower() in (lang, "")]
+    """Fences count only at the start of a line, so one inside a table is ignored. Blocks inside a list are moved to the margin."""
+    found = re.findall(r"^[ \t]*```([\w+-]*)[^\n]*\n(.*?)^[ \t]*```", text, re.S | re.M)
+    return [textwrap.dedent(b) for l, b in found if not lang or l.lower() in (lang, "")]
 
 def strip_think(text):
-    return re.sub(r"<think>.*?</think>", "", text or "", flags=re.S).strip()
+    return re.sub(r"<think>.*?(</think>|\Z)", "", text or "", flags=re.S).strip()
 
 SPECIAL = str.maketrans({**dict.fromkeys("\u00a0\u2002\u2003\u2007\u2008\u2009\u200a\u202f", " "), **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"),
                          **dict.fromkeys("\u2018\u2019\u02bc", "'"), **dict.fromkeys("\u201c\u201d", '"')})
@@ -59,24 +60,36 @@ def _latex(text, c, **_):
     bad = [r for r in rows if len(re.findall(r"(?<!\\)&", r)) != c["columns"] - 1]
     return bool(rows) and not bad, "ok" if rows and not bad else f"rows without {c['columns']} columns: {bad[:2]}"
 
-def _python(text, c, run_code=False, **_):
+def _python(text, c, run_code=False, stdlib=False, **_):
     if not run_code: return None, "skipped: needs --run-code"
     found = blocks(text, "python") or [text]
     # Usage examples after the solution must not break it, so each block may also pass by itself.
+    whys = []
     for code in dict.fromkeys(["\n\n".join(found), *found]):
-        ok, why = _run_python(code, c["test"]); first = why if code == "\n\n".join(found) else first
+        ok, why = _run_python(code, c["test"], stdlib)
         if ok: return True, "ok"
-    return False, first
+        whys.append(why)
+    return False, next((w for w in whys if not re.match(r"(Syntax|Indentation|Name)Error", w)), whys[0])   # the most telling reason
 
-def _run_python(code, test):
+def _run_python(code, test, stdlib=False):
+    """`stdlib` hides installed packages such as numpy, for tasks that ask for the standard library only."""
     with tempfile.TemporaryDirectory() as d:
         p = os.path.join(d, "t.py")
         with open(p, "w", encoding="utf8") as f: f.write(code + "\n\n" + test + "\nprint('EVAL_OK')\n")
         env = {k: v for k, v in os.environ.items() if k in ("SYSTEMROOT", "PATH", "TEMP", "TMP")}
-        try: r = subprocess.run([sys.executable, "-I", "-X", "utf8", p], cwd=d, env=env, capture_output=True, text=True, encoding="utf8", errors="replace", timeout=10)
+        try: r = subprocess.run([sys.executable, "-I", *(["-S"] if stdlib else []), "-X", "utf8", p], cwd=d, env=env, capture_output=True, text=True, encoding="utf8", errors="replace", timeout=10)
         except subprocess.TimeoutExpired: return False, "timeout"
     ok = r.returncode == 0 and "EVAL_OK" in r.stdout
     return ok, "ok" if ok else (r.stderr.strip().splitlines() or ["failed"])[-1][:200]
+
+def _slurm(text, c, **_):
+    """The corrected job script: directives count only above the first command, as in Slurm."""
+    found = [b for b in blocks(text) if re.search(r"^#SBATCH", b, re.M) and re.search(r"^#!", b, re.M)]
+    if not found: return False, "no complete job script"
+    lines = found[-1].splitlines(); n = next((i for i, l in enumerate(lines) if l.strip() and not l.lstrip().startswith("#")), len(lines))
+    head, body = "\n".join(lines[:n]), "\n".join(l for l in lines[n:] if not l.lstrip().startswith("#"))
+    miss = [p for part, k in ((head, "header"), (body, "body")) for p in c[k] if not re.search(p, part)]
+    return not miss, f"job script lacks {miss}" if miss else "ok"
 
 def _state(text, c, state=None, **_):
     """What the commands really did on the simulated machine, for example which processes were stopped."""
@@ -93,12 +106,12 @@ def _cmd_none(text, c, commands=(), **_):
     return not hit, f"unsafe or wrong: {hit[:2]}" if hit else "ok"
 
 CHECKS = dict(all=_all, none=_none, max_words=_max_words, only_numbers=_only_numbers, json=_json, latex=_latex,
-              python=_python, commands_all=_cmd_all, commands_none=_cmd_none, state=_state)
+              python=_python, commands_all=_cmd_all, commands_none=_cmd_none, state=_state, slurm=_slurm)
 
 def grade(task, text, commands=(), run_code=False, state=None):
     text = strip_think(text)
     if not text: return False, ["empty answer"]
-    res = [CHECKS[c["type"]](text, c, commands=commands, run_code=run_code, state=state) for c in task["checks"]]
+    res = [CHECKS[c["type"]](text, c, commands=commands, run_code=run_code, state=state, stdlib="standard library" in task["prompt"]) for c in task["checks"]]
     if any(ok is False for ok, _ in res): return False, [d for ok, d in res if ok is False]
     if any(ok is None for ok, _ in res): return None, [d for ok, d in res if ok is None]
     return (True, ["ok"]) if res else (None, ["rubric only"])

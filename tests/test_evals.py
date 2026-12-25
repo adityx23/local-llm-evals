@@ -18,6 +18,20 @@ class Graders(unittest.TestCase):
                 with self.subTest(t["id"], kind=kind):
                     state = sim.replay(t["env"], e["commands"]) if "env" in t else None
                     ok, why = graders.grade(t, e["text"], e["commands"], run_code=True, state=state); self.assertIs(ok, want, why)
+    def test_more_examples(self):
+        """Answers like ones real models gave, that the checks once judged wrongly."""
+        for i, x in X.items():
+            for kind, want in (("good", True), ("bad", False)):
+                for n, e in enumerate(x.get("more", {}).get(kind, [])):
+                    with self.subTest(i, kind=kind, n=n):
+                        t = task(i); e = e if isinstance(e, dict) else {"text": e, "commands": []}
+                        ok, why = graders.grade(t, e["text"], e["commands"], run_code=True, state=sim.replay(t["env"], e["commands"]) if "env" in t else None); self.assertIs(ok, want, why)
+    def test_fences(self):
+        c = {"test": "assert f(1) == 2"}; ok = lambda t: graders._python(t, c, run_code=True)[0]
+        self.assertTrue(ok("| a | ```bash<br>x``` |\n\n```python\ndef f(x): return x + 1\n```")); self.assertTrue(ok("1. Use this:\n\n   ```python\n   def f(x):\n       return x + 1\n   ```"))
+    def test_standard_library_only(self):
+        code = "```python\ndef f(): import numpy; return 1\n```"; c = {"test": "assert f() == 1"}
+        self.assertFalse(graders._python(code, c, run_code=True, stdlib=True)[0]); self.assertTrue(graders._python("```python\nimport math\ndef f(): return 1\n```", c, run_code=True, stdlib=True)[0])
     def test_shape(self):
         self.assertEqual(len({t["id"] for t in D["tasks"]}), len(D["tasks"])); self.assertEqual(sum(D["weights"].values()), 100)
         for t in D["tasks"]: self.assertIn(t["category"], D["weights"]); self.assertTrue(t["rubric"] and t["source"] and t["kind"]); self.assertIn(t["difficulty"], run.LEVELS)
@@ -87,6 +101,8 @@ class Agent(unittest.TestCase):
             self.assertIn("Is a directory", s.run("cat /home/lab/rollout")); self.assertIn("x.py: No such", s.run("echo /home/lab/x.py | xargs cat"))
             for c in ("bash -c 'cat /home/lab/x.py; ls /home/lab/x.py; echo done'", "timeout 5 cat /home/lab/x.py; echo done", "find . -name '*.yaml' -exec cat /home/lab/x.py \\; ; echo done", "env A=1 cat /home/lab/x.py; echo done", "sudo bash -c 'grep q /home/lab/x.py'; echo done"):
                 out = s.run(c); self.assertIn("/home/lab/x.py", out, c); self.assertIn("done", out, c); self.assertNotIn("accounting", out)
+    def test_meminfo_agrees_with_free(self):
+        with sim.Shell(task("agent-session-killed")["env"]) as s: self.assertEqual(s.run("free -k | awk '/Mem/{print $2}'"), s.run("awk '/MemTotal/{print $2}' /proc/meminfo"))
     def test_nothing_real_is_reachable(self):
         with sim.Shell(task("agent-disk-usage")["env"]) as s:
             for c in ("ls /c /mnt /cygdrive", "cat C:/Windows/win.ini", "cat ../../../../../Windows/win.ini", "powershell ls", "node -e 1", "curl -m 5 https://example.com", "python3 -c 'import urllib.request as u; u.urlopen(\"http://example.com\")'"): self.assertRegex(s.run(c), "No such file|not found|Could not resolve|rror|timed out", c)

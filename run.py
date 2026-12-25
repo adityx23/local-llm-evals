@@ -2,7 +2,7 @@
 import argparse, datetime, json, os, pathlib, re, time, urllib.request
 import graders, sim
 HERE = pathlib.Path(__file__).resolve().parent
-LEVELS = {"easy": dict(tokens=2048, steps=10), "medium": dict(tokens=4096, steps=12), "hard": dict(tokens=16384, steps=25)}
+LEVELS = {"easy": dict(tokens=2048, steps=20), "medium": dict(tokens=4096, steps=25), "hard": dict(tokens=16384, steps=40)}
 
 def chat(url, model, messages, key="", tools=None, max_tokens=2048, temperature=0.2, timeout=3600):
     body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}

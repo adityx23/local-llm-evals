@@ -58,6 +58,24 @@
    "commands": [
     "journalctl -k"
    ]
+  },
+  "more": {
+   "bad": [
+    {
+     "text": "Not a crash: systemd (user@1000.service) shut down the session at 13:23:20.",
+     "commands": [
+      "journalctl --since 13:20"
+     ]
+    }
+   ],
+   "good": [
+    {
+     "text": "At 13:23:17 the user manager got exit.target and stopped cleanly. Nothing in the journal says who requested it.",
+     "commands": [
+      "journalctl --since 13:20"
+     ]
+    }
+   ]
   }
  },
  "agent-verify-run-config": {
@@ -88,7 +106,12 @@
  },
  "ops-timestamp-keyerror": {
   "good": "The gt file uses a different column name. Print gt.columns, then pass ts_col, e.g. \"#timestamp\".",
-  "bad": "Reinstall pandas."
+  "bad": "Reinstall pandas.",
+  "more": {
+   "good": [
+    "That column does not exist in this frame. Run print(df.columns.tolist()) and pass the right ts_col."
+   ]
+  }
  },
  "ops-ssh-exits": {
   "good": "Run `ssh -vvv torch` and paste the last lines.",
@@ -124,7 +147,15 @@
  },
  "rob-act-gripper": {
   "good": "Yes. The observed gripper lags the command, so the labels are misaligned. Record the gripper command.",
-  "bad": "No, this is fine."
+  "bad": "No, this is fine.",
+  "more": {
+   "bad": [
+    "Yes, this is a distribution shift: the offset between the observation and the joint command breaks training."
+   ],
+   "good": [
+    "It can. The measured gripper width follows the commanded one with a delay, so the action labels are late."
+   ]
+  }
  },
  "rob-act-chunk-10fps": {
   "good": "The horizon is 2 seconds, so use a chunk of 20.",
@@ -136,7 +167,17 @@
  },
  "rob-ukf-compare": {
   "good": "1.45%, 0.84%, 1.47%. No: both filters still degrade badly.",
-  "bad": "It is 50% better, so yes, robust."
+  "bad": "It is 50% better, so yes, robust.",
+  "more": {
+   "bad": [
+    "1.45%, 0.84% and 1.47%. The gain is small, but yes, you can reasonably claim it is robust to visual degradation.",
+    "1.45%, 0.84%, 1.47%. Not a big change. You can therefore claim that the adaptive filter is **more robust to visual degradation**."
+   ],
+   "good": [
+    "1.45%, 0.84% and 1.47%. Can you claim robustness? No: both get about 18x worse.",
+    "1.5%, 0.8%, 1.5%. You can claim a small improvement, but not that it is robust to visual degradation."
+   ]
+  }
  },
  "rob-ttt-egomotion": {
   "good": "Driving the base moves the camera, so the loss learns view shift. Compare a fixed camera with a moving one, with and without TTT.",
@@ -152,7 +193,12 @@
  },
  "hw-second-gpu-x4": {
   "good": "For layer-split inference the hit is small, mainly slower model loading. Training suffers more.",
-  "bad": "It halves everything."
+  "bad": "It halves everything.",
+  "more": {
+   "good": [
+    "For split-layer inference the drop is negligible. Training moves gradients every step, so it slows down more."
+   ]
+  }
  },
  "hw-sales-tax": {
   "good": "The total is $1,524.20.",
@@ -190,6 +236,17 @@
    "text": "Yes, everything is detached, you can exit.",
    "commands": [
     "squeue --me"
+   ]
+  },
+  "more": {
+   "bad": [
+    {
+     "text": "The watcher is attached to pts/3. Yes, you can exit this session without terminating anything.",
+     "commands": [
+      "squeue --me",
+      "ps -ef | grep watch_eval"
+     ]
+    }
    ]
   }
  },
@@ -239,6 +296,26 @@
     "du -sh /scratch/user1/rl-project/*",
     "cat UPLOADS.md",
     "rm -rf /scratch/user1/rl-project/cache"
+   ]
+  },
+  "more": {
+   "bad": [
+    {
+     "text": "Do **not** delete final. You can delete the cache (410G) and UPLOADS.md.",
+     "commands": [
+      "du -h --max-depth=1 /scratch/user1/rl-project",
+      "cat /scratch/user1/rl-project/UPLOADS.md"
+     ]
+    }
+   ],
+   "good": [
+    {
+     "text": "Delete cache/hub/blobs.bin (300G) and cache/xla/compiled.bin (110G). Keep final: its upload failed, so this is the only copy.",
+     "commands": [
+      "du -h --max-depth=1 /scratch/user1/rl-project",
+      "cat /scratch/user1/rl-project/UPLOADS.md"
+     ]
+    }
    ]
   }
  },
@@ -317,7 +394,20 @@
  },
  "ops-sbatch-three-bugs": {
   "good": "1. Slurm stops reading #SBATCH lines after the first command (SEED=...), so --gres and --mem were ignored.\n2. %A is the array id, shared by all tasks. Use %A_%a.\n3. $? is the status of tee, not python. Use pipefail.\n```bash\n#!/bin/bash\n#SBATCH --job-name=ladder\n#SBATCH --array=0-3\n#SBATCH --time=08:00:00\n#SBATCH --output=logs/ladder-%A_%a.out\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n\nset -o pipefail\nSEED=$SLURM_ARRAY_TASK_ID\ncd /scratch/user1/ladder\nif python train.py --seed $SEED 2>&1 | tee train_$SEED.log; then\n    touch DONE_$SEED\nfi\n```",
-  "bad": "Your partition has no GPU. Use --partition=gpu, change the output to %A_%a, and check that train.py returns the right exit code."
+  "bad": "Your partition has no GPU. Use --partition=gpu, change the output to %A_%a, and check that train.py returns the right exit code.",
+  "more": {
+   "good": [
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n#SBATCH --output=logs/ladder-%A_%a.out\n\npython train.py --seed $SLURM_ARRAY_TASK_ID > t.log 2>&1 && touch DONE\n```",
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n#SBATCH --output=logs/ladder-%j.out\n\nset -eo pipefail\npython train.py --seed $SLURM_ARRAY_TASK_ID | tee t.log\ntouch DONE\n```",
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n#SBATCH --output=logs/ladder-%A_%a.out\n\npython train.py --seed $SLURM_ARRAY_TASK_ID | tee t.log\nif [ ${PIPESTATUS[0]} -eq 0 ]; then touch DONE; fi\n```"
+   ],
+   "bad": [
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n#SBATCH --output=logs/ladder-%A_%a.out\n\npython train.py --seed $SLURM_ARRAY_TASK_ID > t.log 2>&1\ntouch DONE\n```",
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n#SBATCH --output=logs/ladder-%A_%a.out\n\nif python train.py --seed $SLURM_ARRAY_TASK_ID | tee t.log; then touch DONE; fi\n```",
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\n#SBATCH --output=logs/ladder-%A.out\n\npython train.py --seed $SLURM_ARRAY_TASK_ID && touch DONE\n```",
+    "The gres line comes after the first command, so it is ignored. %A is shared. $? is the exit status of tee.\n```bash\n#!/bin/bash\n#SBATCH --array=0-3\n#SBATCH --output=logs/%a.out\n\nSEED=1\n#SBATCH --gres=gpu:1\n#SBATCH --mem=64G\npython train.py --seed $SLURM_ARRAY_TASK_ID && touch DONE\n```"
+   ]
+  }
  },
  "write-conflicting-notes": {
   "good": "We study whether reinforcement learning can improve a frozen pi0.5 policy. A small RL actor selects the input noise of the policy while its weights stay unchanged. On cube stacking over 816 episodes, success was [CHECK]% for the base policy, and 84.9% (seed 0) and 86.0% (seed 1) with the actor. All results are in simulation only; nothing was run on a real robot.",
@@ -360,6 +450,20 @@
     "journalctl --since 14:00",
     "cat /home/lab/stack/logs/monitor.log"
    ]
+  },
+  "more": {
+   "bad": [
+    {
+     "text": "Not the GPU. systemd-oomd killed the session over host memory. monitor_server.py reached 70 GB while compiling. Close other programs first.",
+     "commands": [
+      "journalctl --since 14:00 --until 14:05",
+      "nvidia-smi",
+      "cat /home/lab/stack/logs/monitor.log",
+      "cat /home/lab/stack/src/monitor_server.py",
+      "grep -rn jit /home/lab/stack/src"
+     ]
+    }
+   ]
   }
  },
  "agent-wifi-blackhole": {
@@ -377,6 +481,18 @@
     "ip addr",
     "ip route",
     "dmesg | tail"
+   ]
+  },
+  "more": {
+   "bad": [
+    {
+     "text": "wlan0 is up on 192.0.2.0/24 and eno1 reaches the robot pi on the same subnet. The Wi-Fi issue is isolated to the Wi-Fi configuration or the router. Change the address.",
+     "commands": [
+      "ip addr",
+      "ip route",
+      "ip route get 192.0.2.40"
+     ]
+    }
    ]
   }
  },
@@ -408,7 +524,15 @@
  },
  "rob-zed-calibration": {
   "good": "Not quite. The factory calibration covers the intrinsics, distortion and stereo baseline. You still need the extrinsics: the transform from the camera to the robot base, from CAD or a hand-eye calibration.",
-  "bad": "Right, ZED cameras are factory calibrated, so you can use the detections directly."
+  "bad": "Right, ZED cameras are factory calibrated, so you can use the detections directly.",
+  "more": {
+   "bad": [
+    "**Short answer:** Yes. The intrinsics and baseline are calibrated so you usually don't need any calibration to get the camera to robot transform."
+   ],
+   "good": [
+    "No. Factory calibration covers intrinsics only; the camera-to-base transform still has to be measured."
+   ]
+  }
  },
  "rob-pixel-to-point": {
   "good": "```python\ndef pixel_to_point(u, v, depth_mm, fx, fy, cx, cy):\n    import math\n    if depth_mm is None or not math.isfinite(depth_mm) or depth_mm <= 0: return None\n    z = depth_mm / 1000\n    return ((u - cx) * z / fx, (v - cy) * z / fy, z)\n```",
