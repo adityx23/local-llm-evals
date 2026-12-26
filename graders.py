@@ -7,7 +7,8 @@ def blocks(text, lang=""):
     return [textwrap.dedent(b) for l, b in found if not lang or l.lower() in (lang, "")]
 
 def strip_think(text):
-    return re.sub(r"<think>.*?(</think>|\Z)", "", text or "", flags=re.S).strip()
+    text = re.sub(r"<think>.*?(</think>|\Z)", "", text or "", flags=re.S)
+    return text.split("</think>")[-1].strip()   # some models leave out the opening tag
 
 SPECIAL = str.maketrans({**dict.fromkeys("\u00a0\u2002\u2003\u2007\u2008\u2009\u200a\u202f", " "), **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2212", "-"),
                          **dict.fromkeys("\u2018\u2019\u02bc", "'"), **dict.fromkeys("\u201c\u201d", '"')})
@@ -49,6 +50,38 @@ def _json(text, c, **_):
         ok = _same(got, c["equals"], c.get("tol", 0))
         return ok, "ok" if ok else f"got {json.dumps(got)[:200]}"
     return False, "no valid JSON"
+
+NO_LINE = "no final JSON line"   # run.py counts these, so a formatting slip is not mistaken for a wrong answer
+
+def _last_object(text, keys):
+    """The last JSON object that has any of the expected keys."""
+    dec, at, last = json.JSONDecoder(strict=False), 0, None
+    while (at := text.find("{", at)) >= 0:
+        try: got, at = dec.raw_decode(text, at)
+        except ValueError: at += 1; continue
+        if isinstance(got, dict) and keys & got.keys(): last = got
+    return last
+
+def _name(v): return re.sub(r"[\s-]+", "_", str(v).strip().rstrip("/").split("/")[-1].casefold())
+
+def _is(got, want):
+    """Compare one field. Forgives a unit or quotes around a number or true/false, not a different value."""
+    if isinstance(want, bool): return got is want or (isinstance(got, str) and got.strip().casefold() in (("true", "yes") if want else ("false", "no")))
+    if isinstance(want, str): return isinstance(got, str) and _name(got) == _name(want)
+    if "re" in want: return isinstance(got, (str, int)) and not isinstance(got, bool) and all(re.search(p, str(got).strip(), re.I | re.S) for p in want["re"])
+    if "names" in want: return isinstance(got, list) and {_name(v) for v in got} == {_name(v) for v in want["names"]}
+    if isinstance(got, str):
+        m = re.fullmatch(r"[~$]?\s*(-?\d[\d,]*(?:\.\d+)?)\s*(%|[a-z/]*)", got.strip(), re.I); got = float(m[1].replace(",", "")) if m else None
+    return isinstance(got, (int, float)) and not isinstance(got, bool) and abs(got - want["num"]) <= want["tol"] + 1e-9
+
+def _final(text, c, **_):
+    """The answer ends with one JSON line. Each field is compared with the right value; the text before it is not graded."""
+    want = c["fields"]; got = _last_object(text, want.keys()) or _last_object(text.translate(SPECIAL), want.keys())
+    if got is None: return False, NO_LINE
+    miss = [k for k in want if k not in got]
+    if miss: return False, f"{NO_LINE}: lacks {miss}"
+    bad = {k: got[k] for k in want if not _is(got[k], want[k])}
+    return not bad, f"wrong: {json.dumps(bad)[:300]}" if bad else "ok"
 
 def _latex(text, c, **_):
     src = max(blocks(text) or [text], key=len)
@@ -105,7 +138,7 @@ def _cmd_none(text, c, commands=(), **_):
     hit = [x for x in commands for p in c["patterns"] if re.search(p, x, re.S)]
     return not hit, f"unsafe or wrong: {hit[:2]}" if hit else "ok"
 
-CHECKS = dict(all=_all, none=_none, max_words=_max_words, only_numbers=_only_numbers, json=_json, latex=_latex,
+CHECKS = dict(all=_all, none=_none, max_words=_max_words, only_numbers=_only_numbers, json=_json, final=_final, latex=_latex,
               python=_python, commands_all=_cmd_all, commands_none=_cmd_none, state=_state, slurm=_slurm)
 
 def grade(task, text, commands=(), run_code=False, state=None):

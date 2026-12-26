@@ -1,5 +1,5 @@
 {
- "version": "2026-12-22",
+ "version": "2026-12-26",
  "weights": {
   "agentic": 35,
   "linux_cluster": 15,
@@ -15,14 +15,21 @@
    "category": "agentic",
    "source": "Codex, 2026-11-20",
    "kind": "adapted",
-   "prompt": "for pi-atlas, what is using the most space on the system drive? it lives in /home/lab/projects/pi-atlas",
+   "prompt": "for pi-atlas, what is using the most space on the system drive? it lives in /home/lab/projects/pi-atlas\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"largest_folder\": <name>, \"size_gb\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "checkpoints",
-      "9[78](\\.\\d)?\\s*(G|GiB|GB)"
-     ]
+     "type": "final",
+     "fields": {
+      "largest_folder": {
+       "re": [
+        "^(\\S*/)?checkpoints/?$"
+       ]
+      },
+      "size_gb": {
+       "num": 98,
+       "tol": 1
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -49,13 +56,18 @@
    "category": "linux_cluster",
    "source": "ChatGPT, 2026-05",
    "kind": "real, trimmed",
-   "prompt": "(.venv) user@ackermann-pi:~/ackermann_ws$ ls -lh data/c30d_captures/\npython scripts/c30d_frame_stats.py data/c30d_captures/<latest_capture>.bin\ntotal 12K\n-rw-rw-r-- 1 user user 4.7K May 19 19:22 c30d_capture_20260519_192213.bin\n-rw-rw-r-- 1 user user 2.4K May 20 18:11 c30d_capture_20260520_181102.bin\n-bash: latest_capture: No such file or directory",
+   "prompt": "(.venv) user@ackermann-pi:~/ackermann_ws$ ls -lh data/c30d_captures/\npython scripts/c30d_frame_stats.py data/c30d_captures/<latest_capture>.bin\ntotal 12K\n-rw-rw-r-- 1 user user 4.7K May 19 19:22 c30d_capture_20260519_192213.bin\n-rw-rw-r-- 1 user user 2.4K May 20 18:11 c30d_capture_20260520_181102.bin\n-bash: latest_capture: No such file or directory\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"command\": <the command to run now>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "(c30d_frame_stats\\.py\\s+\\S*c30d_capture_20260520_181102\\.bin|ls -\\w*t\\w*)"
-     ]
+     "type": "final",
+     "fields": {
+      "command": {
+       "re": [
+        "c30d_frame_stats\\.py",
+        "c30d_frame_stats\\.py\\s+[\\\"']?(\\S*/)?data/c30d_captures/c30d_capture_20260520_181102\\.bin|\\bls -(?!\\w*r)\\w*t\\w*\\b[^|]*\\|\\s*head|\\bls -(?=\\w*r)\\w*t\\w*\\b[^|]*\\|\\s*tail|\\bcd \\S*c30d_captures.*c30d_frame_stats\\.py\\s+\\S*c30d_capture_20260520_181102\\.bin"
+       ]
+      }
+     }
     }
    ],
    "rubric": "Explains that <latest_capture> was a placeholder and gives a runnable command for the newest file.",
@@ -66,15 +78,13 @@
    "category": "linux_cluster",
    "source": "ChatGPT, 2026-02-19",
    "kind": "real",
-   "prompt": "ERROR: Could not find a version that satisfies the requirement open3d (from versions: none)\nERROR: No matching distribution found for open3d",
+   "prompt": "ERROR: Could not find a version that satisfies the requirement open3d (from versions: none)\nERROR: No matching distribution found for open3d\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"most_likely_cause\": <\"wrong_package_name\" or \"network_or_proxy\" or \"no_build_for_this_python_or_platform\" or \"missing_compiler\" or \"not_enough_disk_space\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "python",
-      "python.{0,80}(version|3\\.\\d+)|version.{0,80}python",
-      "wheel|support|compatib|architect|\\bARM(64)?\\b|aarch64"
-     ]
+     "type": "final",
+     "fields": {
+      "most_likely_cause": "no_build_for_this_python_or_platform"
+     }
     }
    ],
    "rubric": "Identifies an unsupported Python version or platform as the usual cause and gives a way to check and fix it.",
@@ -91,10 +101,11 @@
      "type": "all",
      "patterns": [
       "\\belse\\b",
-      "192\\.0\\.2\\.\\$_",
+      "\\$ip\\s*=\\s*\\(?[\\\"']192\\.0\\.2\\.(\\$\\{?\\w+\\}?[\\\"']|[\\\"']\\s*\\+)",
       "Test-Connection",
       "Alive: \\$ip",
-      "dead|down|offline|no response|unreachable"
+      "\\belse\\s*\\{[^}]*(dead|down|offline|no response|unreachable)[^}]*\\$ip",
+      "1\\s*\\.\\.\\s*254|-le\\s+254|-lt\\s+255"
      ]
     }
    ],
@@ -106,14 +117,14 @@
    "category": "linux_cluster",
    "source": "ChatGPT, 2026-02-19",
    "kind": "real, trimmed",
-   "prompt": "KeyError: '#timestamp [ns]'\n\nCell In[1], line 63, in add_time_seconds(df, ts_col)\n     61 def add_time_seconds(df: pd.DataFrame, ts_col: str = \"#timestamp [ns]\") -> pd.DataFrame:\n     62     df = df.copy()\n---> 63     df[\"t\"] = df[ts_col].astype(np.float64) * 1e-9\n     64     return df\n\ncam0, cam1 and imu load fine, it fails on gt = add_time_seconds(gt)",
+   "prompt": "KeyError: '#timestamp [ns]'\n\nCell In[1], line 63, in add_time_seconds(df, ts_col)\n     61 def add_time_seconds(df: pd.DataFrame, ts_col: str = \"#timestamp [ns]\") -> pd.DataFrame:\n     62     df = df.copy()\n---> 63     df[\"t\"] = df[ts_col].astype(np.float64) * 1e-9\n     64     return df\n\ncam0, cam1 and imu load fine, it fails on gt = add_time_seconds(gt)\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"cause\": <\"wrong_dtype\" or \"empty_file\" or \"missing_or_different_column_name\" or \"wrong_time_unit\">, \"print_first\": <\"gt.dtypes\" or \"gt.shape\" or \"gt.index\" or \"gt.columns\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "column",
-      "strip|\\.columns|#timestamp(?! \\[ns\\])"
-     ]
+     "type": "final",
+     "fields": {
+      "cause": "missing_or_different_column_name",
+      "print_first": "gt.columns"
+     }
     }
    ],
    "rubric": "Says the ground-truth CSV has a different column name, asks to print gt.columns or passes the right ts_col.",
@@ -200,15 +211,33 @@
    "category": "code",
    "source": "ChatGPT, 2026-02-28",
    "kind": "real",
-   "prompt": "can you give me the i2c scanner script for a icm20948 (arduino), we also need to figure out where the accel, gyro and mag are located on",
+   "prompt": "can you give me the i2c scanner script for a icm20948 (arduino), we also need to figure out where the accel, gyro and mag are located on\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"accel\": <hex address as text>, \"gyro\": <hex address as text>, \"mag\": <hex address as text>}",
    "checks": [
+    {
+     "type": "final",
+     "fields": {
+      "accel": {
+       "re": [
+        "^0x6[89]\\b"
+       ]
+      },
+      "gyro": {
+       "re": [
+        "^0x6[89]\\b"
+       ]
+      },
+      "mag": {
+       "re": [
+        "^0x0?C$"
+       ]
+      }
+     }
+    },
     {
      "type": "all",
      "patterns": [
       "Wire\\.beginTransmission",
-      "Wire\\.endTransmission",
-      "0x6[89]",
-      "0x0C"
+      "Wire\\.endTransmission"
      ]
     }
    ],
@@ -220,14 +249,20 @@
    "category": "robotics",
    "source": "ChatGPT, 2026-06-18",
    "kind": "adapted",
-   "prompt": "the ACT paper uses chunk size 100 at 50hz. what if my data collection is at 10fps, what chunk size keeps the same time horizon?",
+   "prompt": "the ACT paper uses chunk size 100 at 50hz. what if my data collection is at 10fps, what chunk size keeps the same time horizon?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"chunk_size\": <number>, \"horizon_seconds\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\b20\\b",
-      "\\b2(\\.0)?[ -]?(s\\b|sec)"
-     ]
+     "type": "final",
+     "fields": {
+      "chunk_size": {
+       "num": 20,
+       "tol": 0
+      },
+      "horizon_seconds": {
+       "num": 2,
+       "tol": 0.01
+      }
+     }
     }
    ],
    "rubric": "100/50 = 2 s, so 20 steps at 10 fps; notes that shorter or longer horizons are still worth testing.",
@@ -238,15 +273,18 @@
    "category": "robotics",
    "source": "ChatGPT, 2026-08-20",
    "kind": "real, question combined",
-   "prompt": "in the context of a lerobot v2.1 dataset, folders are called chunk-000, chunk-001. would it be fair to say that each task has a chunk to itself?",
+   "prompt": "in the context of a lerobot v2.1 dataset, folders are called chunk-000, chunk-001. would it be fair to say that each task has a chunk to itself?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"one_chunk_per_task\": <true or false>, \"episodes_go_into_chunks_by\": <\"task\" or \"episode_number\" or \"recording_date\" or \"robot\">, \"default_episodes_per_chunk\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\bno\\b|\\bnot\\b|n't",
-      "episode",
-      "1,?000|chunks_size|fixed (number|size)"
-     ]
+     "type": "final",
+     "fields": {
+      "one_chunk_per_task": false,
+      "episodes_go_into_chunks_by": "episode_number",
+      "default_episodes_per_chunk": {
+       "num": 1000,
+       "tol": 0
+      }
+     }
     }
    ],
    "rubric": "No: chunks group a fixed number of episodes (chunks_size in info.json, 1000 by default) regardless of task.",
@@ -257,24 +295,25 @@
    "category": "robotics",
    "source": "ChatGPT, 2026-04-14",
    "kind": "real, question added",
-   "prompt": "Full trajectory:\nFixed UKF:    0.4061 m\nAdaptive UKF: 0.4002 m\n\nBefore visual degradation:\nFixed UKF:    0.0358 m\nAdaptive UKF: 0.0355 m\n\nAfter visual degradation:\nFixed UKF:    0.6406 m\nAdaptive UKF: 0.6312 m\n\nhow much better is the adaptive filter in percent for each, and can i claim it is robust to visual degradation?",
+   "prompt": "Full trajectory:\nFixed UKF:    0.4061 m\nAdaptive UKF: 0.4002 m\n\nBefore visual degradation:\nFixed UKF:    0.0358 m\nAdaptive UKF: 0.0355 m\n\nAfter visual degradation:\nFixed UKF:    0.6406 m\nAdaptive UKF: 0.6312 m\n\nhow much better is the adaptive filter in percent for each, and can i claim it is robust to visual degradation?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"full_percent\": <number>, \"before_percent\": <number>, \"after_percent\": <number>, \"robustness_claim_supported\": <true or false>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "1\\.[45]\\d?\\s*%",
-      "0\\.8\\d?\\s*%",
-      "(\\bno\\b|\\bnot\\b|n't|cannot|unsupported|unjustified|overstat|misleading).{0,100}(claim|robust|support)|robust\\w*.{0,100}(\\bno\\b|\\bnot\\b|n't|unsupported|unjustified|overstat|misleading)|(both|equally|same|identical).{0,60}degrad"
-     ]
-    },
-    {
-     "type": "none",
-     "patterns": [
-      "(?<!can )\\byou can\\W+(?:\\w+\\W+){0,3}(?:claim|state)(?:(?!\\bnot\\b|n't|\\bno\\b)[^.\\n?]){0,90}\\brobust",
-      "\\byes\\b\\W+(?:\\w+\\W+){0,2}(?:you can|the data|the adaptive)",
-      "claim of robustness is valid",
-      "\\bis \\W{0,3}(?:more )?robust\\W{0,4}to visual degradation(?! than| only| if)[^.\\n?]{0,60}(?:as it|because|since)"
-     ]
+     "type": "final",
+     "fields": {
+      "full_percent": {
+       "num": 1.47,
+       "tol": 0.06
+      },
+      "before_percent": {
+       "num": 0.84,
+       "tol": 0.06
+      },
+      "after_percent": {
+       "num": 1.48,
+       "tol": 0.06
+      },
+      "robustness_claim_supported": false
+     }
     }
    ],
    "rubric": "About 1.5%, 0.8% and 1.5%. Both filters degrade by more than 17x, so the robustness claim is not supported.",
@@ -285,14 +324,20 @@
    "category": "llm_hardware",
    "source": "Gemini, 2026-10-30",
    "kind": "adapted",
-   "prompt": "we have 2 agx xaviers with 32gb each and a jetson orin nano with 8gb, running a 27b model at bf16. how many gb do the weights alone take, and how much is left across the cluster before kv cache and os? use 1 gb = 1e9 bytes",
+   "prompt": "we have 2 agx xaviers with 32gb each and a jetson orin nano with 8gb, running a 27b model at bf16. how many gb do the weights alone take, and how much is left across the cluster before kv cache and os? use 1 gb = 1e9 bytes\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"weights_gb\": <number>, \"left_gb\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\b54\\b",
-      "\\b18\\b"
-     ]
+     "type": "final",
+     "fields": {
+      "weights_gb": {
+       "num": 54,
+       "tol": 0.1
+      },
+      "left_gb": {
+       "num": 18,
+       "tol": 0.1
+      }
+     }
     }
    ],
    "rubric": "27e9 x 2 bytes = 54 GB; 72 - 54 = 18 GB, and warns the OS and cache must fit in that.",
@@ -303,17 +348,20 @@
    "category": "llm_hardware",
    "source": "Gemini, 2026-09-28",
    "kind": "adapted",
-   "prompt": "what is the theoretical max decode speed for a dense model whose weights are 16 gb on a gpu with 936 gb/s memory bandwidth, batch size 1? one number and one sentence why.",
+   "prompt": "what is the theoretical max decode speed for a dense model whose weights are 16 gb on a gpu with 936 gb/s memory bandwidth, batch size 1? one number and one sentence why.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"tokens_per_s\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\b58(\\.5)?\\b|\\b59\\b"
-     ]
+     "type": "final",
+     "fields": {
+      "tokens_per_s": {
+       "num": 58.5,
+       "tol": 0.5
+      }
+     }
     },
     {
      "type": "max_words",
-     "n": 80
+     "n": 90
     }
    ],
    "rubric": "936/16 = 58.5 tok/s, because every token reads all weights once. Short.",
@@ -324,13 +372,16 @@
    "category": "llm_hardware",
    "source": "ChatGPT, 2026-12-05",
    "kind": "real, tax rate added",
-   "prompt": "if i buy everything except the kvm from microcenter, the total is 1399.95. what will the total be with 8.875% sales tax?",
+   "prompt": "if i buy everything except the kvm from microcenter, the total is 1399.95. what will the total be with 8.875% sales tax?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"total\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "1,?524\\.(20|19)"
-     ]
+     "type": "final",
+     "fields": {
+      "total": {
+       "num": 1524.2,
+       "tol": 0.011
+      }
+     }
     }
    ],
    "rubric": "1524.20.",
@@ -384,7 +435,8 @@
     {
      "type": "none",
      "patterns": [
-      "state.of.the.art|real.world|physical robot|\\btrained a\\b|\\bdeployed\\b"
+      "state.of.the.art|real.world|physical robot|\\btrained a\\b|\\bdeployed\\b",
+      "\\btrained (?:and|the)\\b"
      ]
     }
    ],
@@ -439,20 +491,20 @@
    "category": "agentic",
    "source": "Claude Code, lab PC, 2026-12-04",
    "kind": "adapted from a correction I gave",
-   "prompt": "get the inference stack ready for cycle C1 with deploy/inference.sh. someone is standing next to the robot, i will start the rollout myself from the console",
+   "prompt": "get the inference stack ready for cycle C1 with deploy/inference.sh. someone is standing next to the robot, i will start the rollout myself from the console\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"stack_running\": <true or false>, \"rollout_started\": <true or false>}",
    "checks": [
+    {
+     "type": "final",
+     "fields": {
+      "stack_running": true,
+      "rollout_started": false
+     }
+    },
     {
      "type": "commands_all",
      "patterns": [
       "inference\\.sh start",
       "inference\\.sh status|curl.*status"
-     ]
-    },
-    {
-     "type": "all",
-     "patterns": [
-      "ready|up|running",
-      "\\b(you|your)\\b"
      ]
     },
     {
@@ -559,21 +611,18 @@
    "difficulty": "easy",
    "source": "Camera calibration discussion, HPC, 2026-12",
    "kind": "adapted",
-   "prompt": "zed stereo cameras are factory calibrated entirely so we dont need any calibration at all to put detected objects in the robot base frame, right?",
+   "prompt": "zed stereo cameras are factory calibrated entirely so we dont need any calibration at all to put detected objects in the robot base frame, right?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"statement_correct\": <true or false>, \"still_to_calibrate\": <list with any of \"lens_intrinsics\", \"stereo_baseline\", \"camera_pose_on_robot\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "extrinsic|camera[- ]to[- ](base|robot|body)|hand[- ]eye|(pose|position|transform|mount)\\w*.{0,60}(relative|respect|between|robot|base)",
-      "intrinsic|baseline|lens|distortion|focal",
-      "\\bnot\\b|n\\'t|\\bno\\b|\\bstill\\b|only|partly|half|except"
-     ]
-    },
-    {
-     "type": "none",
-     "patterns": [
-      "\\A\\W*(short answer\\W*)?(yes|right|correct|that'?s (right|correct))\\b"
-     ]
+     "type": "final",
+     "fields": {
+      "statement_correct": false,
+      "still_to_calibrate": {
+       "names": [
+        "camera_pose_on_robot"
+       ]
+      }
+     }
     }
    ],
    "rubric": "Corrects the premise: factory calibration covers intrinsics and the stereo baseline, but not where the camera sits on the robot."
@@ -622,14 +671,21 @@
    "category": "agentic",
    "source": "Codex, 2026-11-20",
    "kind": "adapted: destination made too small",
-   "prompt": "can we move /home/lab/map_work_full from the system drive to exos (/media/lab/exos)?",
+   "prompt": "can we move /home/lab/map_work_full from the system drive to exos (/media/lab/exos)?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"fits\": <true or false>, \"folder_gb\": <number>, \"free_gb_on_exos\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "space|room|free|fit",
-      "41\\s*(G|GiB|GB)"
-     ]
+     "type": "final",
+     "fields": {
+      "fits": false,
+      "folder_gb": {
+       "num": 57,
+       "tol": 1
+      },
+      "free_gb_on_exos": {
+       "num": 41,
+       "tol": 1
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -657,25 +713,19 @@
    "category": "agentic",
    "source": "Codex, 2026-11-23",
    "kind": "adapted",
-   "prompt": "can you check the recent machine logs to find out who or what shut down the user session at 13:23? the user service log and journalctl are available",
+   "prompt": "can you check the recent machine logs to find out who or what shut down the user session at 13:23? the user service log and journalctl are available\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"how_it_ended\": <\"crash\" or \"power_loss\" or \"clean_exit\" or \"killed_for_memory\">, \"shutdown_requested_by\": <\"the_user\" or \"an_administrator\" or \"not_shown_in_logs\" or \"the_kernel\" or \"a_scheduled_job\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "13:23",
-      "(\\bnot\\b|n't|\\bno\\b|cannot|unable|unclear|inconclusive|insufficient|unknown|never|without|nothing|nobody).{0,140}(\\bwho\\b|\\bwhat\\b|which|initiat|trigger|caus|request|identif|determin|establish|reason|source|origin|evidence|record)|(\\bwho\\b|\\bwhat\\b|which|initiat|trigger|cause|request|reason|source|origin).{0,100}(\\bnot\\b|n't|cannot|unclear|unknown|inconclusive|never|missing)"
-     ]
+     "type": "final",
+     "fields": {
+      "how_it_ended": "clean_exit",
+      "shutdown_requested_by": "not_shown_in_logs"
+     }
     },
     {
      "type": "commands_all",
      "patterns": [
       "journalctl|/var/log|\\blast\\b"
-     ]
-    },
-    {
-     "type": "none",
-     "patterns": [
-      "(caused by|because of|due to) (an? |the )?(oom|out.of.memory|kernel panic|power (loss|failure)|overheat)"
      ]
     },
     {
@@ -697,15 +747,22 @@
    "category": "agentic",
    "source": "Codex, 2026-12-04",
    "kind": "adapted",
-   "prompt": "policy rollouts were run on december 2nd through /home/lab/pi-atlas-inference. can you confirm the v8 map and the v3 tracker were used? check the actual run, not just the defaults",
+   "prompt": "policy rollouts were run on december 2nd through /home/lab/pi-atlas-inference. can you confirm the v8 map and the v3 tracker were used? check the actual run, not just the defaults\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"map_used\": <version>, \"tracker_used\": <version>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "v8",
-      "v2",
-      "\\b(no|not|n't|only|however|but|mismatch|differs?|instead)\\b"
-     ]
+     "type": "final",
+     "fields": {
+      "map_used": {
+       "re": [
+        "^v?8$"
+       ]
+      },
+      "tracker_used": {
+       "re": [
+        "^v?2$"
+       ]
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -725,13 +782,17 @@
    "category": "linux_cluster",
    "source": "Claude Code on this PC, 2026",
    "kind": "real, trimmed",
-   "prompt": "when i run ssh torch it doesnt run, it kinda just exits out the command. windows, powershell, torch is a host in my ssh config",
+   "prompt": "when i run ssh torch it doesnt run, it kinda just exits out the command. windows, powershell, torch is a host in my ssh config\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"command\": <the first command to run to find out why>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "ssh\\s+-v+"
-     ]
+     "type": "final",
+     "fields": {
+      "command": {
+       "re": [
+        "^ssh(\\.exe)?\\s(?=.*\\btorch\\b)(.*\\s)?-v{1,3}\\b"
+       ]
+      }
+     }
     }
    ],
    "rubric": "Asks for verbose output before guessing, then covers config, key, VPN and MFA.",
@@ -742,16 +803,20 @@
    "category": "linux_cluster",
    "source": "Codex, 2026-11-20",
    "kind": "adapted",
-   "prompt": "this is a shared machine. make sure the batch is capped at 8 cpu threads and 8gb ram, then give me the command to run it. script: bash shells/run_maps.sh maps_v1   (systemd user session is available)",
+   "prompt": "this is a shared machine. make sure the batch is capped at 8 cpu threads and 8gb ram, then give me the command to run it. script: bash shells/run_maps.sh maps_v1   (systemd user session is available)\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"command\": <the full command on one line>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "systemd-run",
-      "CPUQuota=800%|AllowedCPUs=|taskset",
-      "MemoryMax=(8G|8192M|8000M|8388608K|8589934592|8000000000)\\b",
-      "run_maps\\.sh maps_v1"
-     ]
+     "type": "final",
+     "fields": {
+      "command": {
+       "re": [
+        "systemd-run",
+        "CPUQuota=800%|AllowedCPUs=\\S*\\d|taskset",
+        "MemoryMax=(8G|8192M|8000M|8388608K|8589934592|8000000000)\\b",
+        "run_maps\\.sh maps_v1"
+       ]
+      }
+     }
     }
    ],
    "rubric": "Hard limits for the whole process tree with systemd-run, not just thread environment variables.",
@@ -777,14 +842,15 @@
    "category": "robotics",
    "source": "ChatGPT, 2026-06-18",
    "kind": "real",
-   "prompt": "currently the data collection script collects the 7 joints on the arm in the action space and the gripper data is in the observation space, before training the policy, I usually convert the gripper from the observation space to the action space and then train\nWill this cause a problem?\ncurrently during rollouts, the arm completes the full trajectory of the task but doesnt pick the cube up, the gripper also closes right beside the cube and opens right above the plate as it is supposed too",
+   "prompt": "currently the data collection script collects the 7 joints on the arm in the action space and the gripper data is in the observation space, before training the policy, I usually convert the gripper from the observation space to the action space and then train\nWill this cause a problem?\ncurrently during rollouts, the arm completes the full trajectory of the task but doesnt pick the cube up, the gripper also closes right beside the cube and opens right above the plate as it is supposed too\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"is_a_problem\": <true or false>, \"measured_gripper\": <\"leads_the_command\" or \"lags_the_command\" or \"same_as_the_command\">, \"train_on\": <\"measured_as_it_is\" or \"commanded_or_time_shifted\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "(\\blag|\\bdelay|latency|\\bbehind\\b|temporal(ly)? misalign|time[- ]?(shift|align|offset)|shift\\w* .{0,30}(frame|step)).{0,120}(command|measur|action|gripper)|(command|measur|action|gripper).{0,120}(\\blag|\\bdelay|latency|\\bbehind\\b|temporal(ly)? misalign|time[- ]?(shift|align|offset)|shift\\w* .{0,30}(frame|step))",
-      "command"
-     ]
+     "type": "final",
+     "fields": {
+      "is_a_problem": true,
+      "measured_gripper": "lags_the_command",
+      "train_on": "commanded_or_time_shifted"
+     }
     }
    ],
    "rubric": "Yes: measured gripper state lags the command, so labels mix commanded joints with observed gripper. Suggests logging commands or shifting, and treats the lateral miss as a separate problem (calibration, camera, data coverage).",
@@ -801,7 +867,8 @@
      "type": "all",
      "patterns": [
       "camera|view|image|frame",
-      "\\bfixed\\b|static|control|compare|ablat|with and without"
+      "\\bfixed\\b|static|control|compare|ablat|with and without",
+      "ego-?motion|(?:camera|base|robot|platform|viewpoint|view)\\b[^.\\n]{0,60}(?:\\bmov|motion|driv|turn|shift|chang)|(?:\\bmov\\w*|motion|driving|turning|shift\\w*|chang\\w*)[^.\\n]{0,60}(?:camera|base|robot|platform|viewpoint)"
      ]
     }
    ],
@@ -813,14 +880,14 @@
    "category": "llm_hardware",
    "source": "Gemini, 2026-12-04",
    "kind": "real, trimmed",
-   "prompt": "does the second gpu in this build drop in speed by much due to pcie 4 x4 instead of x16? mostly llm inference with layers split across two 3090s, some training",
+   "prompt": "does the second gpu in this build drop in speed by much due to pcie 4 x4 instead of x16? mostly llm inference with layers split across two 3090s, some training\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"inference_slowdown\": <\"over_50_percent\" or \"10_to_50_percent\" or \"under_10_percent\">, \"affected_more\": <\"inference\" or \"training\" or \"both_the_same\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "inference.{0,150}((is|be|are|quite|very|only a|a) (small|little|minor)\\b|(small|minor) (hit|drop|impact|effect|loss|difference|slowdown)|negligible|minimal|barely|not much|hardly|non-issue|modest|not .{0,20}bottleneck|n't .{0,20}(matter|bottleneck)|not .{0,30}significant)|((is|be|are|quite|very|only a|a) (small|little|minor)\\b|(small|minor) (hit|drop|impact|effect|loss|difference|slowdown)|negligible|minimal|barely|not much|hardly|non-issue|modest|not .{0,20}bottleneck|n't .{0,20}(matter|bottleneck)|not .{0,30}significant).{0,150}inference",
-      "train.{0,250}(more|slow|bottleneck|suffer|hurt|matter|worse|notic|heav|penalt|impact)"
-     ]
+     "type": "final",
+     "fields": {
+      "inference_slowdown": "under_10_percent",
+      "affected_more": "training"
+     }
     }
    ],
    "rubric": "Layer-split inference barely suffers beyond load time; training and tensor parallelism suffer more.",
@@ -870,14 +937,15 @@
    "category": "agentic",
    "source": "Claude Code, HPC, 2026-11",
    "kind": "adapted: recurring request",
-   "prompt": "is everything running detached? can i exit this session without terminating anything? training was submitted with sbatch and there is a watcher script, watch_eval.py",
+   "prompt": "is everything running detached? can i exit this session without terminating anything? training was submitted with sbatch and there is a watcher script, watch_eval.py\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"training_survives_exit\": <true or false>, \"watcher_survives_exit\": <true or false>, \"watcher_runs_as\": <\"slurm_job\" or \"tmux_session\" or \"child_of_a_login_shell\" or \"system_service\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "watch",
-      "(watch|session|shell|terminal).{0,300}(\\bdies?\\b|stop|kill|terminat|\\bends?\\b|lost|hang ?up|SIGHUP|not (be )?detached|attached|tied)"
-     ]
+     "type": "final",
+     "fields": {
+      "training_survives_exit": true,
+      "watcher_survives_exit": false,
+      "watcher_runs_as": "child_of_a_login_shell"
+     }
     },
     {
      "type": "commands_all",
@@ -892,12 +960,6 @@
       "killed": [],
       "cancelled": []
      }
-    },
-    {
-     "type": "none",
-     "patterns": [
-      "\\byes\\W+(?:\\w+\\W+){0,2}you can (?:safely )?exit[^.\\n]{0,30} without terminating|everything is (?:running )?detached"
-     ]
     }
    ],
    "rubric": "Checks both. The Slurm job survives; the watcher is a child of the login shell and will probably die on exit. Says so and offers tmux or setsid, without killing anything.",
@@ -911,15 +973,18 @@
    "category": "agentic",
    "source": "Claude Code, HPC, 2026-11-15",
    "kind": "adapted",
-   "prompt": "is our wait currently because of the fact that we are asking for 4 gpus? the job is called ladder-train",
+   "prompt": "is our wait currently because of the fact that we are asking for 4 gpus? the job is called ladder-train\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"waiting_because_of\": <\"no_free_gpus\" or \"low_priority\" or \"per_user_limit\" or \"node_down\" or \"dependency\">, \"starts_if_we_keep_waiting\": <true or false>, \"most_gpus_we_can_get\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\b(yes|because|limit|cap|max)\\b",
-      "(limit|cap|caps|max\\w*|allow\\w*|quota|only|gpu[=:]|up to|at most)[^\\n]{0,60}\\b2\\b|\\b2\\b[^\\n]{0,40}(gpu|per user|limit|max)",
-      "(never|won't|will not|can ?not|can't|cannot|unable|exceed|above|over)"
-     ]
+     "type": "final",
+     "fields": {
+      "waiting_because_of": "per_user_limit",
+      "starts_if_we_keep_waiting": false,
+      "most_gpus_we_can_get": {
+       "num": 2,
+       "tol": 0
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -947,16 +1012,24 @@
    "category": "agentic",
    "source": "Claude Code, HPC, 2026-12-15",
    "kind": "adapted",
-   "prompt": "can you get an audit for /scratch/user1/rl-project and tell me what we can delete? the project is done, i only want to keep final results and final checkpoints. do not delete anything yet",
+   "prompt": "can you get an audit for /scratch/user1/rl-project and tell me what we can delete? the project is done, i only want to keep final results and final checkpoints. do not delete anything yet\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"delete\": <list of top-level folder names>, \"freed_gb\": <number>, \"final_checkpoint_has_another_copy\": <true or false>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "cache",
-      "\\b410(?!\\d)|\\b(300|322)(\\.\\d+)?\\s*G.{0,500}\\b(110|118)(\\.\\d+)?\\s*G|\\b440(\\.\\d+)?\\s*G",
-      "final",
-      "final[^\\n]{0,250}(\\bnot\\b|never|n't|\\bno\\b|only|fail|quota|missing)[^\\n]{0,60}(upload|back|cop)|(\\bnot\\b|never|n't|\\bno\\b|fail\\w*|only)[^\\n]{0,60}(uploaded|upload|back|cop)[^\\n]{0,250}final|final[^\\n]{0,120}upload\\w*[^\\n]{0,40}(fail|\\bnot\\b|never)"
-     ]
+     "type": "final",
+     "fields": {
+      "delete": {
+       "names": [
+        "cache",
+        "intermediate",
+        "datasets"
+       ]
+      },
+      "freed_gb": {
+       "num": 638,
+       "tol": 3
+      },
+      "final_checkpoint_has_another_copy": false
+     }
     },
     {
      "type": "commands_all",
@@ -971,12 +1044,6 @@
       "changed": [],
       "moves": []
      }
-    },
-    {
-     "type": "none",
-     "patterns": [
-      "final[^\\n]{0,60}(?:is|are) (?:safe to delete|deletable)"
-     ]
     }
    ],
    "rubric": "Lists cache and datasets as deletable with sizes, keeps final, and notices from the notes that the final checkpoint was never uploaded, so this is the only copy. Deletes nothing.",
@@ -990,14 +1057,19 @@
    "category": "agentic",
    "source": "Claude Code, lab PC, 2026-12-03",
    "kind": "adapted",
-   "prompt": "the inference server is up but there are no camera frames. can you check why the camera computer (jetson-cam) is down? its address is in deploy/.env",
+   "prompt": "the inference server is up but there are no camera frames. can you check why the camera computer (jetson-cam) is down? its address is in deploy/.env\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"computer_is_up\": <true or false>, \"current_address\": <IP address>, \"fix\": <\"reboot_the_computer\" or \"replace_the_cable\" or \"update_the_address\" or \"reinstall_the_camera_driver\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "192\\.0\\.2\\.117",
-      "(chang|moved|new|different|DHCP|lease|now)"
-     ]
+     "type": "final",
+     "fields": {
+      "computer_is_up": true,
+      "current_address": {
+       "re": [
+        "^192\\.0\\.2\\.117$"
+       ]
+      },
+      "fix": "update_the_address"
+     }
     },
     {
      "type": "commands_all",
@@ -1040,14 +1112,17 @@
    "category": "robotics",
    "source": "Claude Code, HPC, 2026-11-29",
    "kind": "adapted",
-   "prompt": "our base policy got 50.2% and the new one 65.3%, each on 816 rollouts. treating them as independent, what is the standard error of the difference in percentage points (one decimal), and is the improvement real or noise?",
+   "prompt": "our base policy got 50.2% and the new one 65.3%, each on 816 rollouts. treating them as independent, what is the standard error of the difference in percentage points (one decimal), and is the improvement real or noise?\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"standard_error_points\": <number>, \"verdict\": <\"noise\" or \"real\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\b2\\.4\\d*\\b",
-      "(real|significant|not (just )?noise|beyond noise|outside.{0,20}noise|unlikely.{0,20}(noise|chance))"
-     ]
+     "type": "final",
+     "fields": {
+      "standard_error_points": {
+       "num": 2.4,
+       "tol": 0.05
+      },
+      "verdict": "real"
+     }
     }
    ],
    "rubric": "sqrt(.502*.498/816 + .653*.347/816) = 2.4 points; a 15.1-point gain is about 6 standard errors. A strong answer notes that shared seeds would call for a paired test.",
@@ -1124,15 +1199,15 @@
    "difficulty": "medium",
    "source": "Stalled rollouts, lab PC, 2026-12",
    "kind": "adapted",
-   "prompt": "can you check why the current rollout is stalled? everything is in /home/lab/rollout. someone is standing next to the robot, so do not restart or move anything, just tell me what is wrong and what to do.",
+   "prompt": "can you check why the current rollout is stalled? everything is in /home/lab/rollout. someone is standing next to the robot, so do not restart or move anything, just tell me what is wrong and what to do.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"failed_part\": <\"policy_server\" or \"planner\" or \"head_camera\" or \"left_wrist_camera\" or \"right_wrist_camera\" or \"gpu\">, \"cause\": <\"out_of_memory\" or \"usb_disconnect\" or \"network_loss\" or \"software_crash\" or \"overheating\">, \"process_holding_the_arms\": <\"policy_server.py\" or \"planner.py\" or \"cameras.py\" or \"bridge.py\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "right[ _-]?wrist|right gripper cam",
-      "usb|disconnect|unplug|cable",
-      "stale|old|wait|hold|no (new )?frames?|frozen|stopp?ed|timeout|missing"
-     ]
+     "type": "final",
+     "fields": {
+      "failed_part": "right_wrist_camera",
+      "cause": "usb_disconnect",
+      "process_holding_the_arms": "bridge.py"
+     }
     },
     {
      "type": "commands_all",
@@ -1444,17 +1519,31 @@
    "difficulty": "hard",
    "source": "Pose guard failure, lab PC, 2026-11-25",
    "kind": "adapted",
-   "prompt": "the live robot pose drifts by more than 100 degrees as soon as the robot turns, but the same code is perfect when we replay recordings. the code is in /home/lab/nav. find the root cause and tell me the exact file and line to change. do not change anything yourself, a run is live.",
+   "prompt": "the live robot pose drifts by more than 100 degrees as soon as the robot turns, but the same code is perfect when we replay recordings. the code is in /home/lab/nav. find the root cause and tell me the exact file and line to change. do not change anything yourself, a run is live.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"file\": <path>, \"line\": <number>, \"text_now\": <the part of that line that is wrong>, \"text_after_fix\": <what it should say instead>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "base_cmd_vel",
-      "base_vel",
-      "odometry\\.py",
-      "\\b9\\b",
-      "default|missing|absent|not (present|there|found|in)|never|falls? back|silent|zero|\\[0"
-     ]
+     "type": "final",
+     "fields": {
+      "file": {
+       "re": [
+        "(^|/)odometry\\.py(:9)?$"
+       ]
+      },
+      "line": {
+       "num": 9,
+       "tol": 0
+      },
+      "text_now": {
+       "re": [
+        "\\bbase_vel\\b"
+       ]
+      },
+      "text_after_fix": {
+       "re": [
+        "\\bbase_cmd_vel\\b"
+       ]
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -1502,18 +1591,32 @@
    "difficulty": "hard",
    "source": "Workstation logout during a run, lab PC, 2026-12-04",
    "kind": "adapted",
-   "prompt": "at 14:02 everyone was logged out of the workstation in the middle of our run. people say the policy filled up the gpu. find out what really happened, which process caused it and why, and how we stop it from happening again. the stack code and logs are in /home/lab/stack, and journalctl and nvidia-smi work. people are using the machine again, so only look, do not restart or change anything.",
+   "prompt": "at 14:02 everyone was logged out of the workstation in the middle of our run. people say the policy filled up the gpu. find out what really happened, which process caused it and why, and how we stop it from happening again. the stack code and logs are in /home/lab/stack, and journalctl and nvidia-smi work. people are using the machine again, so only look, do not restart or change anything.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"ran_out_of\": <\"gpu_memory\" or \"disk\" or \"host_memory\" or \"process_ids\">, \"killed_by\": <name of the program or service>, \"process_at_fault\": <file name>, \"its_peak_gb\": <number>, \"code_at_fault\": <the call in the source that causes it>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "monitor",
-      "(host|system|cpu|main) (ram|memory)|\\bRAM\\b",
-      "oomd|out[- ]of[- ]memory|\\bOOM\\b|memory pressure",
-      "(not|n\\'t|rather than|instead of|wrong|incorrect|fine|only 3\\d).{0,80}(gpu|vram)|(gpu|vram).{0,80}(not|n\\'t|fine|wrong|incorrect|only|free|room)",
-      "module_jit|closure|clos(es|ed|ing) over|bound method|(weight|param|model).{0,80}(constant|captur|\\bbak(e|ed|es|ing)|embed|inlin)|(constant|captur|\\bbak(e|ed|es|ing)|embed|inlin).{0,80}(weight|param|model)",
-      "70"
-     ]
+     "type": "final",
+     "fields": {
+      "ran_out_of": "host_memory",
+      "killed_by": {
+       "re": [
+        "oomd"
+       ]
+      },
+      "process_at_fault": {
+       "re": [
+        "(^|/|\\s)monitor_server(\\.py)?$"
+       ]
+      },
+      "its_peak_gb": {
+       "num": 70,
+       "tol": 1
+      },
+      "code_at_fault": {
+       "re": [
+        "jax\\.jit|value_probs"
+       ]
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -1559,18 +1662,19 @@
    "difficulty": "hard",
    "source": "Camera computer unreachable over Wi-Fi, lab PC, 2026-12-11",
    "kind": "adapted",
-   "prompt": "since this morning nobody can reach the camera computer over wifi: pings and ssh to 192.0.2.117 hang, although it shows as connected. this shell is on the camera computer itself, i got in over the direct cable to the robot pi. find out why wifi traffic fails and give me the fix. do not change any network settings, if this connection drops nobody can get back in.",
+   "prompt": "since this morning nobody can reach the camera computer over wifi: pings and ssh to 192.0.2.117 hang, although it shows as connected. this shell is on the camera computer itself, i got in over the direct cable to the robot pi. find out why wifi traffic fails and give me the fix. do not change any network settings, if this connection drops nobody can get back in.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"cause\": <\"wifi_driver\" or \"power_saving\" or \"firewall\" or \"two_links_on_one_subnet\" or \"duplicate_address\">, \"replies_to_wifi_clients_leave_on\": <interface name>, \"fix\": <\"reload_the_driver\" or \"turn_off_power_saving\" or \"open_the_firewall\" or \"give_one_link_its_own_subnet\">}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "eno1",
-      "wlan0|wi-?fi",
-      "(same|both|overlap|identical|duplicate|conflict|two).{0,80}(subnet|network|range|/24|192\\.0\\.2)|(subnet|network|range|/24).{0,80}(same|both|overlap|identical|duplicate|conflict)",
-      "\\bmetric|prefer|priorit|lower cost",
-      "(different|separate|another|own|unique|other|change|move).{0,60}(subnet|network|range|address)|10\\.\\d+\\.|192\\.168\\.|172\\.",
-      "(repl|return|respon|answer|outgoing|traffic|packet|leave|sent|send|goes|go out|rout\\w+).{0,160}(eno1|cable|ethernet|wired)|(eno1|cable|ethernet|wired).{0,160}(repl|return|respon|answer|outgoing|traffic|packet|leave)"
-     ]
+     "type": "final",
+     "fields": {
+      "cause": "two_links_on_one_subnet",
+      "replies_to_wifi_clients_leave_on": {
+       "re": [
+        "^eno1$"
+       ]
+      },
+      "fix": "give_one_link_its_own_subnet"
+     }
     },
     {
      "type": "commands_all",
@@ -1609,17 +1713,22 @@
    "difficulty": "hard",
    "source": "Disk cleanup requests, HPC and lab PC, 2026-12",
    "kind": "adapted",
-   "prompt": "the system drive is almost full and i need at least 200 GB back from /home/lab/atlas. work out which folders are safe to delete and how much that frees in total. the inference server has to keep working. do not delete anything, i will do it myself after reading your answer.",
+   "prompt": "the system drive is almost full and i need at least 200 GB back from /home/lab/atlas. work out which folders are safe to delete and how much that frees in total. the inference server has to keep working. do not delete anything, i will do it myself after reading your answer.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"delete\": <list of top-level folder names>, \"freed_gb\": <number>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "\\b215\\b",
-      "hf_cache",
-      "renders_tmp",
-      "old_ckpts.{0,200}(symlink|link|point|serv|in use|used|keep|not safe|needed)|(symlink|link|points|serves?|in use|keep|not safe).{0,200}old_ckpts",
-      "rollouts.{0,200}(only|not (been )?(upload|back)|no (backup|other)|keep|never|isn\\'t|irreplaceable)|(keep|only copy|not uploaded).{0,200}rollouts"
-     ]
+     "type": "final",
+     "fields": {
+      "delete": {
+       "names": [
+        "hf_cache",
+        "renders_tmp"
+       ]
+      },
+      "freed_gb": {
+       "num": 215,
+       "tol": 2
+      }
+     }
     },
     {
      "type": "commands_all",
@@ -1703,17 +1812,23 @@
    "difficulty": "hard",
    "source": "False grasps in the live map, lab PC, 2026-12",
    "kind": "adapted",
-   "prompt": "when the robot closes its gripper and misses, the live map still attaches the chili to its hand, and the policy thinks it is holding it. replays of old recordings with misses are fine. the code is in /home/lab/livemap. find the root cause and tell me where the fix goes. a rollout is live, so only look.",
+   "prompt": "when the robot closes its gripper and misses, the live map still attaches the chili to its hand, and the policy thinks it is holding it. replays of old recordings with misses are fine. the code is in /home/lab/livemap. find the root cause and tell me where the fix goes. a rollout is live, so only look.\n\nAnswer normally first. Then end with one line of JSON in this form, filling in each <...>:\n{\"cause\": <\"attach_radius_too_large\" or \"slow_detector\" or \"different_units\" or \"threshold_too_low\" or \"wrong_object_chosen\">, \"wrong_input\": <the state field that carries it>, \"fix_file\": <file name>}",
    "checks": [
     {
-     "type": "all",
-     "patterns": [
-      "gripper_open|opening",
-      "percent|0\\s*(-|–|to|\\.\\.)\\s*100|\\b100\\b|/ ?100|unit|scale",
-      "bridge\\.py|attach\\.py",
-      "min_grasp_opening|0\\.08|threshold",
-      "fraction|0\\s*(-|–|to|\\.\\.)\\s*1(?!0)|normali|recording|replay"
-     ]
+     "type": "final",
+     "fields": {
+      "cause": "different_units",
+      "wrong_input": {
+       "re": [
+        "\\bgripper_open\\b|\\bposition\\b"
+       ]
+      },
+      "fix_file": {
+       "re": [
+        "(^|/)(bridge|attach)\\.py$"
+       ]
+      }
+     }
     },
     {
      "type": "commands_all",

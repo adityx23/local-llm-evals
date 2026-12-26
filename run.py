@@ -79,6 +79,8 @@ if __name__ == "__main__":
         if sub: by[l] = summarize(sub, data["weights"])[1]; print(f"{l + ' score':22} {by[l]:.0%}  ({sum(r['passed'] for r in sub)}/{len(sub)} passed)")
     errors = sum(1 for r in rows if r.get("error"))
     print(f"{'all selected tasks':22} {total:.0%}\n{'tokens/s (end to end)':22} {sum(r['tokens'] for r in rows)/sec if sec else 0:.1f}")
+    lost = sum(any(w.startswith(graders.NO_LINE) for w in r["why"]) for r in rows)
+    if lost: print(f"{'no final line':22} {lost} answers failed only or partly because their last line of JSON was missing")
     if errors: print(f"WARNING: {errors} requests failed; this score is not valid.")
     j = [r["judge"] for r in rows if r.get("judge") is not None]
     if j: print(f"{'judge mean':22} {sum(j)/len(j):.2f} over {len(j)}")

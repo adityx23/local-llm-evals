@@ -70,5 +70,10 @@ Weights are a judgement based on `WORKLOAD.md` and my stated priorities (tool us
 - The shell tasks run on a simulated machine, not a real one. Common commands and options work, unusual ones may be missing or simplified.
 - `kind` on each task says whether the prompt is real, trimmed or adapted.
 
+## The final line
+31 tasks with one right answer ask the model to answer normally and then end with one line of JSON, such as `{"starts_if_we_keep_waiting": false, "most_gpus_we_can_get": 2}`. Only that line is compared (a `final` check), because keywords in free text let wrong answers pass. The text before it is not graded. Multiple choice fields give a hint, so the choices include the misleading causes, and most tasks need several fields right.
+
+A failed answer without a complete line is marked `no final JSON line` and counted at the end of the run, so slips in format are not mistaken for wrong answers. A few open tasks, such as the biography and the study plan, still use simple pattern checks.
+
 ## Add a task
 Add it to `tasks.json` with a `difficulty` (a shell task also needs a machine in `shell/worlds.mjs`, named in its `env`), add one good and one bad answer to `tests/examples.json`, then run `python -m unittest discover tests`.

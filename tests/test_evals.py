@@ -26,6 +26,26 @@ class Graders(unittest.TestCase):
                     with self.subTest(i, kind=kind, n=n):
                         t = task(i); e = e if isinstance(e, dict) else {"text": e, "commands": []}
                         ok, why = graders.grade(t, e["text"], e["commands"], run_code=True, state=sim.replay(t["env"], e["commands"]) if "env" in t else None); self.assertIs(ok, want, why)
+    def test_final_line(self):
+        """Every field matters: breaking any one of them must fail the task. A missing line is reported as such."""
+        for t in D["tasks"]:
+            c = t["checks"][0]
+            if c["type"] != "final": continue
+            g, b = (X[t["id"]][k] for k in ("good", "bad")); g, b = (json.loads((e["text"] if isinstance(e, dict) else e).splitlines()[-1]) for e in (g, b))
+            self.assertEqual(g.keys(), c["fields"].keys()); self.assertTrue(graders._final(json.dumps(g), c)[0], t["id"])
+            self.assertIn('"' + next(iter(g)) + '"', t["prompt"].splitlines()[-1])
+            for k in g:
+                with self.subTest(t["id"], field=k):
+                    for wrong in (b[k], None, "", [], {}): self.assertFalse(graders._final(json.dumps({**g, k: wrong}), c)[0], wrong)
+                    self.assertIn(graders.NO_LINE, graders._final(json.dumps({x: v for x, v in g.items() if x != k}), c)[1])
+                    if isinstance(c["fields"][k], str): self.assertIn(json.dumps(g[k]), t["prompt"])   # the right option is offered
+    def test_final_line_formats(self):
+        c = {"fields": {"up": True, "gb": {"num": 98, "tol": 1}, "cause": "usb_disconnect", "delete": {"names": ["a_b", "c"]}}}
+        ok = lambda s: graders._final(s, c)[0]; good = '{"up": true, "gb": 98, "cause": "usb_disconnect", "delete": ["c", "a_b"]}'
+        for s in (good, "```json\n" + good + "\n```", "Text {x} first.\n**" + good + "**\nDone.", '{"up": false, "gb": 1, "cause": "x", "delete": []}\n' + good, good.replace("98", '"98 GB"'), good.replace("true", '"yes"'),
+                  good.replace("usb_disconnect", "USB disconnect"), good.replace('"c"', '"/data/c/"'), json.dumps(json.loads(good), indent=2), good.replace('"', "\u201c")): self.assertTrue(ok(s), s)
+        for s in (good.replace("98", "980"), good.replace("98", '"98 or 20"'), good.replace("98", "true"), good.replace('"c"', '"c", "d"'), good.replace("usb_disconnect", "not usb_disconnect"), good + "\n" + good.replace("true", "false")): self.assertFalse(ok(s), s)
+        for s in ("The cause is a USB disconnect, 98 GB.", '{"up": <true or false>}', ""): self.assertIn(graders.NO_LINE, graders._final(s, c)[1])
     def test_fences(self):
         c = {"test": "assert f(1) == 2"}; ok = lambda t: graders._python(t, c, run_code=True)[0]
         self.assertTrue(ok("| a | ```bash<br>x``` |\n\n```python\ndef f(x): return x + 1\n```")); self.assertTrue(ok("1. Use this:\n\n   ```python\n   def f(x):\n       return x + 1\n   ```"))
@@ -112,7 +132,7 @@ class Agent(unittest.TestCase):
             def log_message(self, *a): pass
             def do_POST(self):
                 b = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                if b["messages"][-1]["role"] == "tool": m = {"content": "checkpoints is largest at 98G"}
+                if b["messages"][-1]["role"] == "tool": m = {"content": 'checkpoints is largest at 98G\n{"largest_folder": "checkpoints", "size_gb": 98}'}
                 else: m = {"content": None, "tool_calls": [{"id": "1", "type": "function", "function": {"name": "run_command", "arguments": '{"command": "du -sh *"}'}}]}
                 o = json.dumps({"choices": [{"message": m}], "usage": {"completion_tokens": 5}}).encode()
                 self.send_response(200); self.end_headers(); self.wfile.write(o)
