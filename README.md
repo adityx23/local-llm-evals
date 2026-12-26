@@ -18,6 +18,7 @@ python run.py --model my-model --difficulty hard --run-code
 - `--difficulty` takes `easy`, `medium`, `hard`, or several (`medium,hard`). Without it, everything runs. Each level gets its own score.
 - Replies may use up to 2,048 tokens on easy tasks, 4,096 on medium and 16,384 on hard. `--max-tokens` sets one limit for all. A failed reply that hit the limit says so.
 - A shell task may take up to 20 replies on easy, 25 on medium and 40 on hard. After that it ends without an answer.
+- No temperature is sent unless you pass `--temperature`, so the server decides. Set it to what the model's makers recommend; one fixed value for every model is unfair to some.
 - `--url` sets the server (default `http://127.0.0.1:8080/v1`; Ollama is `http://127.0.0.1:11434/v1`). Keys go in `EVAL_API_KEY`.
 - `--run-code` executes model-written Python in a temp folder with a 10 s limit. That is **not a sandbox**; without it, the 16 code-execution tasks (7 of them hard) are skipped, so scores are not comparable with runs that use it.
 - `--judge-url` and `--judge-model` add a 0-1 rubric score from a stronger model. It is reported separately. Answers are sent to that server.

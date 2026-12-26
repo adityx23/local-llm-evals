@@ -4,8 +4,9 @@ import graders, sim
 HERE = pathlib.Path(__file__).resolve().parent
 LEVELS = {"easy": dict(tokens=2048, steps=20), "medium": dict(tokens=4096, steps=25), "hard": dict(tokens=16384, steps=40)}
 
-def chat(url, model, messages, key="", tools=None, max_tokens=2048, temperature=0.2, timeout=3600):
-    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature, "stream": False}
+def chat(url, model, messages, key="", tools=None, max_tokens=2048, temperature=None, timeout=3600):
+    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "stream": False}
+    if temperature is not None: body["temperature"] = temperature
     if tools: body["tools"] = tools
     head = {"Content-Type": "application/json", **({"Authorization": f"Bearer {key}"} if key else {})}
     t = time.time()
@@ -54,6 +55,7 @@ if __name__ == "__main__":
     a = argparse.ArgumentParser(description=__doc__)
     a.add_argument("--url", default="http://127.0.0.1:8080/v1"); a.add_argument("--model", required=True)
     a.add_argument("--only", help="category or task id"); a.add_argument("--difficulty", help="easy, medium, hard, or several: medium,hard"); a.add_argument("--repeat", type=int, default=1)
+    a.add_argument("--temperature", type=float, help="default: whatever the server is set to")
     a.add_argument("--max-tokens", type=int, help="per reply; default 2048 easy, 4096 medium, 16384 hard")
     a.add_argument("--run-code", action="store_true", help="execute model-written Python in a temp folder (not a sandbox)")
     a.add_argument("--judge-url"); a.add_argument("--judge-model")
@@ -66,7 +68,7 @@ if __name__ == "__main__":
     jcall = lambda m, tools: chat(o.judge_url, o.judge_model, m, os.environ.get("JUDGE_API_KEY", ""), None, 400, 0)
     rows = []
     for t in todo * o.repeat:
-        call = lambda m, tools: chat(o.url, o.model, m, key, tools, o.max_tokens or LEVELS[t["difficulty"]]["tokens"])
+        call = lambda m, tools: chat(o.url, o.model, m, key, tools, o.max_tokens or LEVELS[t["difficulty"]]["tokens"], o.temperature)
         try: r = run_task(t, call, o.run_code)
         except Exception as e: r = dict(id=t["id"], category=t["category"], difficulty=t["difficulty"], passed=False, why=[f"request failed: {e}"], tokens=0, seconds=0, answer="", commands=[], error=True)
         if o.judge_url and r["answer"]: r["judge"] = judge(t, r["answer"], jcall)
